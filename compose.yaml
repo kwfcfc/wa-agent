@@ -1,0 +1,24 @@
+# docker compose up -d   (fill in .env first, see .env.example)
+# Run exactly one replica per API key: a second poller on the same key gets HTTP 409.
+services:
+  waagent:
+    image: waagent:latest
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      WA_LISTEN: ":8088"
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:8088:8088" # /healthz and /notify, local only
+    volumes:
+      - waagent-data:/data
+      # - ./chats.json:/config/chats.json:ro   # with WA_CONFIG=/config/chats.json
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      replicas: 1
+
+volumes:
+  waagent-data:
