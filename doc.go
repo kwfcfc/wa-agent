@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 // Package waagent connects an LLM agent to WhatsApp through Meta's
 // WhatsApp Agent Platform (https://api.whatsapp.com/agent/v1), the API
 // behind Settings → Agents in personal WhatsApp.

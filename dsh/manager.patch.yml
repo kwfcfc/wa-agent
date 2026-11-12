@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
 # waagent's manager profile: a patch overlay on dsh's shipped `acp` profile.
 #
 #   AGENT_CMD="dsh --profile acp --patch /app/dsh/manager.patch.yml"

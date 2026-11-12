@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 // Command multichat runs several WhatsApp agent chats (one per API key)
 // from a JSON config, each with its own model and persona, and exposes a
 // small local HTTP endpoint for proactive messages.

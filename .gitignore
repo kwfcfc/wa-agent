@@ -3,3 +3,5 @@
 /.local/
 /build/
 .direnv/
+# Crow CI build cache (see .crow/lib.libsonnet)
+/.cache/

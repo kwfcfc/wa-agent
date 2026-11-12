@@ -1,5 +1,7 @@
 *
 !go.mod
+!COPYING
+!COPYING.LESSER
 !go.sum
 !*.go
 !cmd/

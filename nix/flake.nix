@@ -27,6 +27,9 @@
             # npm for dsh/package-lock.json, which pins dsh in Dockerfile.agent
             # (keep its version equal to agents.dsh above).
             pkgs.nodejs_24
+            # Renders .crow/*.jsonnet; lint them with crow-cli 7.0
+            # (docker run codefloe.com/crowci/crow-cli:v7.0 lint --strict .crow/).
+            pkgs.go-jsonnet
           ];
         };
       });

@@ -1,6 +1,7 @@
 {
   "name": "waagent-dsh",
   "private": true,
+  "license": "LGPL-3.0-or-later",
   "description": "dsh as installed in Dockerfile.agent. After changing the version: npm install --package-lock-only --ignore-scripts",
   "dependencies": {
     "@deepseek-ai/dsh": "0.2.2-rc.1"

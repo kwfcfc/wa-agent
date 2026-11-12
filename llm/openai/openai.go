@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 // Package openai is a waagent.LLM backed by any OpenAI-compatible
 // /chat/completions endpoint (OpenAI, DeepSeek, Qwen, Moonshot, Ollama,
 // vLLM, OpenRouter, ...). History is kept in memory per (chat, session).

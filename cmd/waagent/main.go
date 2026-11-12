@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 // Command waagent is the deployable bridge: one container, one or more
 // WhatsApp agent chats, any OpenAI-compatible model.
 //

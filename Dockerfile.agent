@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1
+# SPDX-License-Identifier: LGPL-3.0-or-later
 # waagent driving dsh (DeepSeek Harness) over ACP: the WhatsApp manager.
 #   docker build -f Dockerfile.agent -t waagent-agent .
 #   docker buildx build -f Dockerfile.agent --platform linux/amd64,linux/arm64 \
@@ -10,11 +11,14 @@
 # native packages with --os/--cpu, Go cross-compiles), and the final stage
 # only copies, so a multi-arch build needs no emulation.
 
-ARG GO_VERSION=1.24
+# Keep in step with .crow/lib.libsonnet goImage and the nix dev shell.
+ARG GO_VERSION=1.26.10
 ARG NODE_IMAGE=node:24-trixie-slim
 
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS bridge
 ARG TARGETOS TARGETARCH VERSION=dev
+# node:slim has no system CA bundle (Node ships its own); Go needs one.
+RUN apk add --no-cache ca-certificates
 WORKDIR /src
 COPY go.mod ./
 RUN go mod download
@@ -47,10 +51,13 @@ FROM ${NODE_IMAGE}
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="waagent-agent" \
       org.opencontainers.image.description="WhatsApp Agent Platform bridge with a dsh manager agent" \
-      org.opencontainers.image.version="${VERSION}"
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="LGPL-3.0-or-later"
+COPY COPYING COPYING.LESSER /usr/share/doc/waagent/
 COPY --from=dsh /opt/dsh /opt/dsh
 COPY --chmod=0755 dsh/dsh.sh /usr/local/bin/dsh
 COPY dsh/manager.patch.yml /opt/waagent/manager.patch.yml
+COPY --from=bridge /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=bridge /out/waagent /usr/local/bin/waagent
 COPY --from=bridge --chown=1000:1000 /out/data /data
 # uid 1000 is the image's `node` user. Everything mutable lives in /data:

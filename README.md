@@ -124,6 +124,7 @@ waagent.LLMFunc(func(ctx context.Context, t *waagent.Turn) (*waagent.Reply, erro
 - 裁剪：dsh 在 Linux 上完整安装是 903 MB。其中约 350 MB 是 57 份重复的 zod（dsh 各包精确锁定 zod 4.4.3，npm 却把更新的 4.x 提到顶层），`overrides` 统一后变成一份；再删掉只给网页版和语音用的 libreoffice-kit（145 MB）和 sherpa-onnx，剩约 360 MB。不能用 `--omit=optional`：dsh 启动必需的原生模块也是可选依赖。
 - dsh 启动时用一个解析 V8 机器码的原生模块来加载 Node 内部模块，只认它认识的 Node 构建（nixpkgs 的 Node 就不行）。镜像和 numtide 的 nix 包一样，把它换成普通 `require` 加 `--expose-internals`（见 `dsh/dsh.sh`），不依赖具体的 Node 二进制。
 - 两个构建阶段都在构建机自己的架构上跑（npm 用 `--os/--cpu` 取目标平台的包，Go 交叉编译），最终阶段只有 COPY，多架构构建不需要 QEMU。
+- CI 是 Crow（`.crow/`，结构同 gobro/idp-register）：每次 push/PR 跑 gofmt、vet、`go test -race`；PR 额外试构建双架构镜像（不推送）；push 到 main 发布 `ghcr.io/kwfcfc/waagent-agent:latest`；发布 release 时打 semver 标签，附 SBOM 和 cosign 签名，用 `cosign verify --key cosign.pub <image>` 验证。本地检查：`jsonnet .crow/test-and-build.jsonnet`，`docker run --rm -v "$PWD/.crow:/repo/.crow:ro" -w /repo codefloe.com/crowci/crow-cli:v7.0 lint --strict .crow/`。
 
 开发环境由 `nix/flake.nix` 提供：Go 来自 nixos-26.05，dsh 来自 [numtide/llm-agents.nix](https://github.com/numtide/llm-agents.nix)。`direnv allow` 一次之后进入目录就会自动加载（或者 `nix develop path:./nix`）。仓库是 SHA-256 git 对象格式，所以 flake 按 `path:` 加载。
 
@@ -239,4 +240,10 @@ cmd/waagent   可部署的主程序（环境变量 / 配置文件）
 nix/          开发环境 flake（Go、gopls、dsh、Node）
 dsh/          总管 profile（manager.patch.yml）和镜像里的 dsh 锁定版本
 Dockerfile.agent, compose.agent.yaml   waagent + dsh 镜像和部署
+.crow/        Crow CI：测试、构建并推送镜像到 ghcr.io
+cosign.pub    镜像签名公钥（与 gobro 的其他镜像同一把）
 ```
+
+## 许可证
+
+GNU LGPL v3 或更高版本（`LGPL-3.0-or-later`）：`COPYING.LESSER` 是 LGPLv3，`COPYING` 是它所补充的 GPLv3（按 FSF 的要求一起提供）。镜像里两份文本在 `/usr/share/doc/waagent/`。dsh 等第三方组件保留各自的许可证（dsh 为 MIT）。

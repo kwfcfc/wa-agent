@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: LGPL-3.0-or-later
 # dsh as installed by Dockerfile.agent. dsh-app-boot is patched there to load
 # Node builtins with a plain require() instead of node-addon-require-builtin,
 # an addon that decodes V8 machine code and works only on Node builds it

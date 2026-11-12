@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 // Command simple connects one WhatsApp agent chat to an OpenAI-compatible model.
 //
 //	WA_API_KEY=...      # WhatsApp → Settings → Agents → your agent → Chat info → API key

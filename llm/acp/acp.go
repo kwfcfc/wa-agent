@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 // Package acp is a waagent.LLM backed by an Agent Client Protocol agent
 // running as a subprocess: dsh --profile acp, claude-agent-acp, pi-acp and
 // so on. The agent keeps its own persistent sessions, tools and context;

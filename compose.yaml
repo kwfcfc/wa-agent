@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
 # docker compose up -d   (fill in .env first, see .env.example)
 # Run exactly one replica per API key: a second poller on the same key gets HTTP 409.
 services:
