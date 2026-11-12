@@ -1,0 +1,16 @@
+{
+  "name": "waagent-dsh",
+  "private": true,
+  "description": "dsh as installed in Dockerfile.agent. After changing the version: npm install --package-lock-only --ignore-scripts",
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.2.2-rc.1"
+  },
+  "overrides": {
+    "zod": "4.4.3"
+  },
+  "//": [
+    "overrides.zod: every @deepseek-ai/* package pins zod exactly (4.4.3 in dsh 0.2.2-rc.1) while",
+    "openai, MCP and ACP SDKs accept any ^4; without the override npm hoists the newest 4.x and nests",
+    "57 private copies of 4.4.3 (about 350 MB). Keep it equal to the version dsh pins."
+  ]
+}

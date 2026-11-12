@@ -1,0 +1,68 @@
+# syntax=docker/dockerfile:1
+# waagent driving dsh (DeepSeek Harness) over ACP: the WhatsApp manager.
+#   docker build -f Dockerfile.agent -t waagent-agent .
+#   docker buildx build -f Dockerfile.agent --platform linux/amd64,linux/arm64 \
+#     -t registry/waagent-agent:1.0 --push .
+#
+# dsh is pinned by dsh/package-lock.json and its tools are cut down by
+# dsh/manager.patch.yml (web_search and web_fetch only). Both build stages
+# run on the build machine's own architecture (npm picks the target's
+# native packages with --os/--cpu, Go cross-compiles), and the final stage
+# only copies, so a multi-arch build needs no emulation.
+
+ARG GO_VERSION=1.24
+ARG NODE_IMAGE=node:24-trixie-slim
+
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS bridge
+ARG TARGETOS TARGETARCH VERSION=dev
+WORKDIR /src
+COPY go.mod ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/waagent ./cmd/waagent \
+ && mkdir -p /out/data
+
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS dsh
+ARG TARGETARCH
+WORKDIR /opt/dsh
+COPY dsh/package.json dsh/package-lock.json ./
+# --ignore-scripts: nothing the manager uses compiles at install time; native
+#   modules come prebuilt as per-platform packages.
+# rm: Office-to-PDF (libreoffice-kit, ~145 MB) and speech-to-text
+#   (sherpa-onnx) serve only dsh's web and voice apps.
+# sed: see dsh/dsh.sh. The greps fail the build if dsh changes the lines.
+RUN case "$TARGETARCH" in amd64) cpu=x64 ;; arm64) cpu=arm64 ;; *) echo "unsupported $TARGETARCH"; exit 1 ;; esac \
+ && npm ci --os=linux --cpu="$cpu" --libc=glibc --ignore-scripts --no-audit --no-fund \
+ && rm -rf node_modules/@deepseek-ai/libreoffice-kit-* node_modules/sherpa-onnx-* \
+ && boot=node_modules/@deepseek-ai/dsh-app-boot/lib \
+ && for f in "$boot/index.js" "$boot/worker/profile-resolution-bootstrap.js"; do \
+      grep -q 'createRequire(import.meta.url)("node-addon-require-builtin")' "$f" \
+      && sed -i 's|createRequire(import.meta.url)("node-addon-require-builtin")|{ requireBuiltin: createRequire(import.meta.url) }|' "$f" \
+      || exit 1; \
+    done \
+ && npm cache clean --force
+
+FROM ${NODE_IMAGE}
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="waagent-agent" \
+      org.opencontainers.image.description="WhatsApp Agent Platform bridge with a dsh manager agent" \
+      org.opencontainers.image.version="${VERSION}"
+COPY --from=dsh /opt/dsh /opt/dsh
+COPY --chmod=0755 dsh/dsh.sh /usr/local/bin/dsh
+COPY dsh/manager.patch.yml /opt/waagent/manager.patch.yml
+COPY --from=bridge /out/waagent /usr/local/bin/waagent
+COPY --from=bridge --chown=1000:1000 /out/data /data
+# uid 1000 is the image's `node` user. Everything mutable lives in /data:
+# bridge state, dsh's home (sessions, the generated acp profile) and the
+# agent's workspace.
+USER 1000:1000
+ENV HOME=/data \
+    WA_STATE=/data/state.json \
+    DSH_HOME=/data/dsh \
+    DSH_TELEMETRY_DISABLED=1 \
+    AGENT_CWD=/data/workspace \
+    AGENT_CMD="dsh --profile acp --patch /opt/waagent/manager.patch.yml" \
+    AGENT_ENV="DEEPSEEK_API_KEY DSH_HOME DSH_TELEMETRY_DISABLED"
+VOLUME ["/data"]
+ENTRYPOINT ["/usr/local/bin/waagent"]

@@ -1,0 +1,47 @@
+# waagent's manager profile: a patch overlay on dsh's shipped `acp` profile.
+#
+#   AGENT_CMD="dsh --profile acp --patch /app/dsh/manager.patch.yml"
+#
+# Kept here rather than copied into $DSH_HOME/profiles, so it is versioned
+# with the bridge and the shipped acp template keeps updating with dsh.
+# Check the result with: dsh --profile acp --patch <this file> --dump-config
+#
+# The manager talks and looks things up on the web. Anything that runs code
+# or touches files belongs in a task container, not here. A row's `config`
+# is replaced whole, not merged (see dsh-base/cordis.patch.yml).
+
+- id: system-prompt
+  config:
+    personaPrefix: >-
+      You are a personal assistant that the user reaches through WhatsApp,
+      powered by the {{model}} model. You can search the web and read web
+      pages. You cannot run commands or read or write files.
+
+# No shell, files, background jobs, sub-agents, workflows, goals, skills
+# or working-directory changes. web_search and web_fetch (tool-web) stay.
+- id: tool-bash
+  disabled: true
+- id: tool-pwsh
+  disabled: true
+- id: tool-jobs
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: tool-fs-search
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-subagent-control
+  disabled: true
+- id: tool-workflow
+  disabled: true
+- id: tool-goal
+  disabled: true
+- id: tool-todo
+  disabled: true
+- id: tool-skill
+  disabled: true
+- id: tool-working-directory
+  disabled: true
