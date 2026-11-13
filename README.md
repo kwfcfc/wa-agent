@@ -195,7 +195,8 @@ stdio 的 agent 当作 LLM 用：dsh（`dsh --profile acp`）、claude-agent-acp
     不推送。
   - push 到 main 发布 `ghcr.io/<仓库所有者>/waagent-agent:latest`，所有者
     取自 Crow 的 `CI_REPO_OWNER`，镜像路径转小写。
-  - 发布 release 时打 semver 标签，附 SBOM 和 cosign 签名，用
+  - 推送 `v*` 标签时发布 semver 镜像标签，附 SBOM 和 cosign 签名（由标签
+    而非 GitHub release 触发：Crow 的 GitHub webhook 不订阅 release 事件），用
     `cosign verify --key cosign.pub <image>` 验证。
   - 镜像层用 zstd 最高档压缩：BuildKit 的 zstd 只分四档，
     `compression_level` 10 及以上相同；dsh 那一层 322 MB → 50 MB，gzip 是

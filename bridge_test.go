@@ -366,8 +366,9 @@ func TestPendingSurvivesRestart(t *testing.T) {
 		"replayed reply",
 		func() bool { return len(f.sentCopy()) == 1 },
 	)
-	_, pending, _ := store.LoadInbox(context.Background(), fp)
-	if len(pending) != 0 {
-		t.Fatalf("message should be acknowledged after the reply")
-	}
+	// The ack follows delivery, so it can land after the reply is seen.
+	eventually(t, "ack after the reply", func() bool {
+		_, pending, _ := store.LoadInbox(context.Background(), fp)
+		return len(pending) == 0
+	})
 }

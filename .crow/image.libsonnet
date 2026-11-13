@@ -2,7 +2,7 @@
 // Image steps, run after the Go suite:
 //   pull_request  build both arches, push nothing
 //   push to main  publish :latest, unsigned
-//   release       publish the semver tags with an SBOM and a cosign signature
+//   tag           publish the semver tags with an SBOM and a cosign signature
 //
 // One-time setup:
 //   - Crow: a GitHub forge, the owner's GitHub account linked, repo enabled;
@@ -76,15 +76,17 @@ local publish(name, version, when) = {
     },
     publish('publish-main', '${CI_COMMIT_SHA}',
             { event: 'push', branch: 'main' }),
-    // A GitHub release also pushes its tag; only the release publishes.
-    publish('publish-release', '${CI_COMMIT_TAG}', { event: 'release' }) + {
+    // A tag push, not a GitHub release: Crow's GitHub webhook does not
+    // subscribe to release events, so `event: release` never fires.
+    publish('publish-release', '${CI_COMMIT_TAG}',
+            { event: 'tag', ref: 'refs/tags/v*' }) + {
       settings+: releaseSettings,
     },
     rotateCache {
       when: [
         { event: 'pull_request' },
         { event: 'push', branch: 'main' },
-        { event: 'release' },
+        { event: 'tag' },
       ],
     },
   ],

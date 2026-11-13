@@ -5,9 +5,9 @@ local lib = import 'lib.libsonnet';
 
 {
   labels: lib.labels,
-  // `release`, not `tag`: a release with a new tag emits both.
+  // `tag`, not `release`: GitHub release events never reach Crow.
   when: [
-    { event: ['push', 'pull_request', 'release', 'manual'] },
+    { event: ['push', 'pull_request', 'tag', 'manual'] },
   ],
 
   cache: [lib.goCache, lib.buildxCache],
