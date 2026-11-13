@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Shared constants for the Crow CI workflows (layout as in
 // gobro/idp-register). The code is on GitHub, reached through Crow's GitHub
 // forge; the image goes to ghcr.io.

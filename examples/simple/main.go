@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 
 // Command simple connects one WhatsApp agent chat to an OpenAI-compatible
 // model.
@@ -18,8 +18,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/example/waagent"
-	"github.com/example/waagent/llm/openai"
+	"github.com/kwfcfc/wa-agent"
+	"github.com/kwfcfc/wa-agent/llm/openai"
 )
 
 func main() {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 
 // Command waagent is the deployable bridge: one or more WhatsApp agent
 // chats, each driven by an ACP agent or an OpenAI-compatible model.
@@ -57,9 +57,9 @@ import (
 	"time"
 	_ "time/tzdata" // embedded zone database: TZ works without system zoneinfo
 
-	"github.com/example/waagent"
-	"github.com/example/waagent/llm/acp"
-	"github.com/example/waagent/llm/openai"
+	"github.com/kwfcfc/wa-agent"
+	"github.com/kwfcfc/wa-agent/llm/acp"
+	"github.com/kwfcfc/wa-agent/llm/openai"
 )
 
 var version = "dev"

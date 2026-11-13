@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 
 // Package openai is a waagent.LLM backed by any OpenAI-compatible
 // /chat/completions endpoint (OpenAI, DeepSeek, Qwen, Moonshot, Ollama,
@@ -18,7 +18,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/example/waagent"
+	"github.com/kwfcfc/wa-agent"
 )
 
 // Config configures the adapter.

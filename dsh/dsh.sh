@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # dsh loads Node builtins through an addon that decodes V8 machine code and
 # fails on Node builds it does not know. The Dockerfile patches that to a
 # plain require(), which --expose-internals allows (as llm-agents.nix does).

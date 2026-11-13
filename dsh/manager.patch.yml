@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # The manager's dsh profile, layered on the shipped acp profile:
 #   dsh --profile acp --patch manager.patch.yml [--dump-config]
 # It only talks and uses the web; running code belongs in task containers.

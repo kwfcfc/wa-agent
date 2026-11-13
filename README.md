@@ -17,6 +17,13 @@ https://www.whatsapp.com/developer/WhatsApp-Agent-Platform-Developer-Manual.pdf
 
 ## 快速开始
 
+```sh
+go get github.com/kwfcfc/wa-agent
+```
+
+导入路径是 `github.com/kwfcfc/wa-agent`，包名是 `waagent`；OpenAI 兼容适配器
+和 ACP 适配器分别在 `.../llm/openai`、`.../llm/acp`。
+
 1. WhatsApp → 设置 → Agents → 添加 agent，打开它的聊天 → 聊天信息 → API key，
    复制。
 2. 实现 `waagent.LLM`，或直接用自带的 OpenAI 兼容适配器：
@@ -289,10 +296,16 @@ dsh 总管；在 `.env` 里写一行 `AGENT_CMD=` 清空它，就改用 `LLM_*` 
 
 运行：
 
+服务器上只需要 `compose.yaml` 和 `.env`，镜像从 ghcr.io 拉最新的正式版
+（amd64/arm64 自动选）：
+
 ```
 cp .env.example .env   # 填 WA_API_KEY 和 DEEPSEEK_API_KEY
-docker compose up -d
+docker compose pull && docker compose up -d   # 升级也是这一行
 ```
+
+包是私有的话先 `docker login ghcr.io -u <用户名>`，密码用有 `read:packages` 的
+token。本地构建的镜像：`make image && WA_IMAGE=wa-agent:latest docker compose up -d`。
 
 环境变量：
 
@@ -356,6 +369,5 @@ cosign.pub    镜像签名公钥
 
 ## 许可证
 
-GNU LGPL v3 或更高版本（`LGPL-3.0-or-later`）：`COPYING.LESSER` 是 LGPLv3，
-`COPYING` 是它所补充的 GPLv3（按 FSF 的要求一起提供）。镜像里两份文本在
-`/usr/share/doc/waagent/`。dsh 等第三方组件保留各自的许可证（dsh 为 MIT）。
+MIT，见 `LICENSE`；镜像里的副本在 `/usr/share/doc/waagent/`。dsh 等第三方组件
+保留各自的许可证（dsh 为 MIT）。

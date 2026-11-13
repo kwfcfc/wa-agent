@@ -1,10 +1,11 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # waagent with the dsh manager. .env needs WA_API_KEY and DEEPSEEK_API_KEY.
 # One replica per WhatsApp agent key: a second poller displaces the first.
 services:
   waagent:
-    image: wa-agent:latest
-    build: .
+    # The newest stable release (amd64/arm64). Update: docker compose pull &&
+    # docker compose up -d. A local `make image`: WA_IMAGE=wa-agent:latest.
+    image: ${WA_IMAGE:-ghcr.io/kwfcfc/wa-agent:latest}
     restart: unless-stopped
     env_file: .env
     environment:

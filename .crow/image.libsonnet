@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Image steps, run after the Go suite:
 //   pull_request  build both arches, push nothing
 //   v* tag        publish the semver tags with an SBOM and a cosign signature;
@@ -24,9 +24,8 @@ local base = {
   platforms: std.join(',', ['linux/' + arch for arch in lib.imageArches]),
   compression: 'zstd',
   compression_level: lib.zstdLevel,
-  // ghcr.io links the package to the repo through this label. The plugin's
-  // auto label reads CI_REMOTE_URL, which Crow does not set.
-  labels: ['org.opencontainers.image.source=${CI_REPO_URL}'],
+  // The plugin's auto labels link the package to the repo on ghcr.io:
+  // org.opencontainers.image.source is the clone URL (DRONE_REMOTE_URL).
 };
 
 local credentials = {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 
 package openai
 
@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/example/waagent"
+	"github.com/kwfcfc/wa-agent"
 )
 
 func TestAdapterHistoryAndMultimodal(t *testing.T) {

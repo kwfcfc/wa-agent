@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // gofmt, vet and the race-enabled tests, then the image steps.
 local image = import 'image.libsonnet';
 local lib = import 'lib.libsonnet';

@@ -1,7 +1,6 @@
 *
 !go.mod
-!COPYING
-!COPYING.LESSER
+!LICENSE
 !go.sum
 !*.go
 !cmd/

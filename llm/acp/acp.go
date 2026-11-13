@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 
 // Package acp is a waagent.LLM backed by an Agent Client Protocol agent
 // subprocess (dsh --profile acp, claude-agent-acp, pi-acp, ...). The agent
@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/example/waagent"
+	"github.com/kwfcfc/wa-agent"
 )
 
 const protocolVersion = 1

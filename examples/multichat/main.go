@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 
 // Command multichat runs several WhatsApp agent chats (one per API key)
 // from a JSON config, each with its own model and persona, and exposes a
@@ -33,8 +33,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/example/waagent"
-	"github.com/example/waagent/llm/openai"
+	"github.com/kwfcfc/wa-agent"
+	"github.com/kwfcfc/wa-agent/llm/openai"
 )
 
 type llmConfig struct {

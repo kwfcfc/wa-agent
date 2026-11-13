@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 IMAGE     ?= wa-agent
 VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null \
                || echo dev)

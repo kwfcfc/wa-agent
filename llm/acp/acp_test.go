@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 
 package acp
 
@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example/waagent"
+	"github.com/kwfcfc/wa-agent"
 )
 
 // The test binary doubles as a fake ACP agent (see fakeAgent).
