@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 # SPDX-License-Identifier: LGPL-3.0-or-later
 # waagent with dsh (DeepSeek Harness) as its ACP agent.
-#   docker build -t waagent-agent .
+#   docker build -t wa-agent .
 #   docker buildx build --platform linux/amd64,linux/arm64 \
-#     -t registry/waagent-agent:1.0 --push .
+#     -t registry/wa-agent:1.0 --push .
 # Every RUN executes on the build platform (npm and Go target the platform
 # being built), so multi-arch builds need no emulation.
 
@@ -12,14 +12,19 @@ ARG GO_VERSION=1.26.10
 ARG NODE_IMAGE=node:24.22.3-trixie-slim
 
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS bridge
-ARG TARGETOS TARGETARCH VERSION=dev
+ARG TARGETOS TARGETARCH
 # node:slim has no CA bundle for Go; copied into the final image.
 RUN apk add --no-cache ca-certificates
 WORKDIR /src
 COPY go.mod ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+# VERSION changes every commit and is visible to every later RUN, so it is
+# declared last. The Go build cache stays in a cache mount, out of the layer
+# that CI exports to its layer cache.
+ARG VERSION=dev
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
       -o /out/waagent ./cmd/waagent \
  && mkdir -p /out/data
@@ -51,7 +56,7 @@ RUN case "$TARGETARCH" in \
 
 FROM ${NODE_IMAGE}
 ARG VERSION=dev
-LABEL org.opencontainers.image.title="waagent-agent" \
+LABEL org.opencontainers.image.title="wa-agent" \
   org.opencontainers.image.description="WhatsApp bridge with a dsh manager" \
   org.opencontainers.image.version="${VERSION}" \
   org.opencontainers.image.licenses="LGPL-3.0-or-later"

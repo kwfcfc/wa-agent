@@ -15,26 +15,28 @@ local goVersion = '1.26.10';
   goImage: 'golang:' + goVersion,
 
   registry: 'ghcr.io',
-  // The repo owner logs in and owns the package; image names are lower case.
+  // The repo owner logs in and owns the package, which is named after the
+  // repo (owner/name); image names are lower case.
   registryUser: '${CI_REPO_OWNER}',
-  imageRepo: 'ghcr.io/${CI_REPO_OWNER,,}/waagent-agent',
+  imageRepo: 'ghcr.io/${CI_REPO,,}',
   imageArches: ['amd64', 'arm64'],
 
   // Pinned: it runs privileged (CROW_PLUGINS_PRIVILEGED) with our secrets.
   buildxPlugin: 'codefloe.com/crow-plugins/docker-buildx:2.7.0',
-  alpineImage: 'alpine:3.24',
 
   // BuildKit maps zstd levels 10-22 to the same, best, encoder.
   zstdLevel: 10,
 
   // BuildKit's layer cache, kept in the workspace and carried between runs
-  // by the Crow cache. Cache keys are immutable, so the key names what should
-  // refresh it: the Dockerfile (with its exact base images) and the dsh lock.
+  // by the Crow cache. Keys are immutable and only a new key is saved, so
+  // the key names what should refresh it: the Dockerfile (with its exact
+  // base images) and the dsh lock. No restore_keys: a new key means the npm
+  // layer is rebuilt anyway, and an empty start keeps old blobs out of the
+  // saved cache.
   buildxCacheDir: '.cache/buildx',
   buildxCache: {
     key: 'buildx-{{ arch }}-v1-{{ checksum "Dockerfile"'
          + ' "dsh/package.json" "dsh/package-lock.json" }}',
-    restore_keys: ['buildx-{{ arch }}-v1-'],
     paths: ['.cache/buildx'],
   },
 

@@ -3,7 +3,7 @@
 # One replica per WhatsApp agent key: a second poller displaces the first.
 services:
   waagent:
-    image: waagent-agent:latest
+    image: wa-agent:latest
     build: .
     restart: unless-stopped
     env_file: .env

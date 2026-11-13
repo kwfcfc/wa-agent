@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
-IMAGE     ?= waagent-agent
+IMAGE     ?= wa-agent
 VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null \
                || echo dev)
 PLATFORMS ?= linux/amd64,linux/arm64
@@ -18,7 +18,7 @@ image:
 	docker build --build-arg VERSION=$(VERSION) \
 		-t $(IMAGE):$(VERSION) -t $(IMAGE):latest .
 
-# Push both arches: make image-multiarch IMAGE=ghcr.io/you/waagent-agent
+# Push both arches: make image-multiarch IMAGE=ghcr.io/you/wa-agent
 image-multiarch:
 	docker buildx build --platform $(PLATFORMS) \
 		--build-arg VERSION=$(VERSION) -t $(IMAGE):$(VERSION) --push .

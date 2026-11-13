@@ -21,22 +21,16 @@ local base = {
   platforms: std.join(',', ['linux/' + arch for arch in lib.imageArches]),
   compression: 'zstd',
   compression_level: lib.zstdLevel,
+  // ghcr.io links the package to the repo through this label. The plugin's
+  // auto label reads CI_REMOTE_URL, which Crow does not set.
+  labels: ['org.opencontainers.image.source=${CI_REPO_URL}'],
+  // Import and export share one directory. On a hit Crow does not save
+  // (the key exists), so that export is thrown away; the Dockerfile keeps
+  // the Go build cache out of the layers to keep it small.
   // List settings are joined with commas, so an inner comma is escaped.
   cache_from: ['type=local\\,src=' + lib.buildxCacheDir],
-  cache_to: 'type=local,dest=' + lib.buildxCacheDir + '-new,mode=max'
+  cache_to: 'type=local,dest=' + lib.buildxCacheDir + ',mode=max'
             + ',compression=zstd,compression-level=' + lib.zstdLevel,
-};
-
-// Swap in the cache buildx just wrote, so old blobs do not pile up. Runs
-// before Crow saves the workspace cache.
-local rotateCache = {
-  local dir = lib.buildxCacheDir,
-  name: 'rotate-buildx-cache',
-  image: lib.alpineImage,
-  commands: [
-    'if [ -d %s-new ]; then rm -rf %s && mv %s-new %s; fi'
-    % [dir, dir, dir, dir],
-  ],
 };
 
 local credentials = {
@@ -81,13 +75,6 @@ local publish(name, version, when) = {
     publish('publish-release', '${CI_COMMIT_TAG}',
             { event: 'tag', ref: 'refs/tags/v*' }) + {
       settings+: releaseSettings,
-    },
-    rotateCache {
-      when: [
-        { event: 'pull_request' },
-        { event: 'push', branch: 'main' },
-        { event: 'tag' },
-      ],
     },
   ],
 }

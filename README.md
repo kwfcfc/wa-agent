@@ -193,8 +193,9 @@ stdio 的 agent 当作 LLM 用：dsh（`dsh --profile acp`）、claude-agent-acp
   通过它的 GitHub forge 接收 webhook 并构建：
   - 每次 push/PR 跑 gofmt、vet、`go test -race`；PR 额外试构建双架构镜像，
     不推送。
-  - push 到 main 发布 `ghcr.io/<仓库所有者>/waagent-agent:latest`，所有者
-    取自 Crow 的 `CI_REPO_OWNER`，镜像路径转小写。
+  - push 到 main 发布 `ghcr.io/<所有者>/<仓库名>:latest`，路径取自 Crow 的
+    `CI_REPO` 并转小写；`org.opencontainers.image.source` label 把包关联到
+    仓库。
   - 推送 `v*` 标签时发布 semver 镜像标签，附 SBOM 和 cosign 签名（由标签
     而非 GitHub release 触发：Crow 的 GitHub webhook 不订阅 release 事件），用
     `cosign verify --key cosign.pub <image>` 验证。
@@ -203,7 +204,9 @@ stdio 的 agent 当作 LLM 用：dsh（`dsh --profile acp`）、claude-agent-acp
     73 MB。
   - BuildKit 层缓存以 `type=local` 写在工作区 `.cache/buildx`，由 Crow 的
     `cache:` 在两次运行之间保存和恢复，键为 `Dockerfile` 和 dsh 的
-    package/lock 文件。双架构构建实测冷 89 s、热 30 s。
+    package/lock 文件。Crow 的键不可变，只有出现新键的那次运行会保存；不设
+    `restore_keys`，新键从空目录开始，旧 blob 不会带进新缓存。Go 的构建
+    缓存放在 cache mount 里，不进镜像层，命中时被丢弃的那份缓存导出也就小。
   - 本地检查：
     ```
     jsonnet .crow/test-and-build.jsonnet
@@ -278,10 +281,10 @@ dsh 总管；在 `.env` 里写一行 `AGENT_CMD=` 清空它，就改用 `LLM_*` 
 
 构建：
 
-* `make image`：本地镜像 `waagent-agent:<版本>`。
-* `make image-multiarch IMAGE=ghcr.io/you/waagent-agent`：amd64 + arm64，
+* `make image`：本地镜像 `wa-agent:<版本>`。
+* `make image-multiarch IMAGE=ghcr.io/you/wa-agent`：amd64 + arm64，
   推到仓库，需要 Docker buildx。
-* `make oci`：`build/waagent-agent-<版本>.oci.tar`（OCI 镜像布局），可以用
+* `make oci`：`build/wa-agent-<版本>.oci.tar`（OCI 镜像布局），可以用
   skopeo、crane、podman 推送，或者直接拷到主机上加载。
 * CI 会自动发布到 ghcr.io，见上面的“容器镜像”。
 
