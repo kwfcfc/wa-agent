@@ -189,7 +189,7 @@ stdio 的 agent 当作 LLM 用：dsh（`dsh --profile acp`）、claude-agent-acp
   不依赖具体的 Node 二进制。
 - 两个构建阶段都在构建机自己的架构上跑（npm 用 `--os/--cpu` 取目标平台的包，Go
   交叉编译），最终阶段只有 COPY，多架构构建不需要 QEMU。
-- CI 是 Crow（`.crow/`，结构同 gobro/idp-register）。代码仍在 GitHub，Crow
+- CI 是 Crow。代码仍在 GitHub，Crow
   通过它的 GitHub forge 接收 webhook 并构建：
   - 每次 push/PR 跑 gofmt、vet、`go test -race`；PR 额外试构建双架构镜像，
     不推送。
@@ -348,7 +348,7 @@ nix/          开发环境 flake（Go、gopls、dsh、Node）
 dsh/          总管 profile（manager.patch.yml）和镜像里的 dsh 锁定版本
 Dockerfile, compose.yaml   waagent + dsh 镜像和部署
 .crow/        Crow CI：测试、构建并推送镜像到 ghcr.io
-cosign.pub    镜像签名公钥（与 gobro 的其他镜像同一把）
+cosign.pub    镜像签名公钥
 ```
 
 ## 许可证
