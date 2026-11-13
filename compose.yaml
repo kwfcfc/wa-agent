@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
-# docker compose up -d   (fill in .env first, see .env.example)
-# Run exactly one replica per API key: a second poller on the same key gets HTTP 409.
+# waagent with the dsh manager. .env needs WA_API_KEY and DEEPSEEK_API_KEY.
+# One replica per WhatsApp agent key: a second poller displaces the first.
 services:
   waagent:
-    image: waagent:latest
+    image: waagent-agent:latest
     build: .
     restart: unless-stopped
     env_file: .env
     environment:
-      WA_LISTEN: ":8088"
-    ports:
-      - "127.0.0.1:8088:8088" # /healthz and /notify, local only
+      LOG_FORMAT: text
     volumes:
       - waagent-data:/data
-      # - ./chats.json:/config/chats.json:ro   # with WA_CONFIG=/config/chats.json
     read_only: true
+    tmpfs:
+      - /tmp
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     deploy:
       replicas: 1
+    # web_fetch reaches private addresses too: keep this container off any
+    # network shared with the broker, Vaultwarden or a metadata endpoint.
 
 volumes:
   waagent-data:

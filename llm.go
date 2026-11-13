@@ -37,7 +37,9 @@ func TextPart(s string) Part { return Part{Kind: PartText, Text: s} }
 // Turn is what the bridge hands to the LLM: one or more WhatsApp messages
 // (sent within the batch window) for one session of one chat.
 type Turn struct {
-	ChatID      string // stable id of the WhatsApp agent chat (key fingerprint or configured ID)
+	// ChatID is the stable id of the agent chat (key fingerprint or
+	// configured ID).
+	ChatID      string
 	ChatName    string
 	SessionID   string // the LLM conversation this turn belongs to
 	SessionName string
@@ -74,7 +76,7 @@ func (t *Turn) Text() string {
 // split; media parts are uploaded and sent in order.
 type Reply struct {
 	Parts []Part
-	// NoReply suppresses any message (for example after a tool already replied).
+	// NoReply suppresses any message (e.g. after a tool already replied).
 	NoReply bool
 	// EndSession ends the conversation after this reply is delivered: the
 	// LLM is notified (EndByModel) and the next message starts a fresh context.
@@ -94,7 +96,12 @@ type LLM interface {
 // LLMFunc adapts a function to LLM.
 type LLMFunc func(ctx context.Context, turn *Turn) (*Reply, error)
 
-func (f LLMFunc) Reply(ctx context.Context, t *Turn) (*Reply, error) { return f(ctx, t) }
+func (f LLMFunc) Reply(
+	ctx context.Context,
+	t *Turn,
+) (*Reply, error) {
+	return f(ctx, t)
+}
 
 // Capabilities says which inbound media an LLM can take as bytes. Media of
 // other kinds is replaced by a short text note so the model still knows

@@ -63,9 +63,14 @@ func (e *AmbiguousError) Unwrap() error { return e.Err }
 var (
 	// ErrCreatorUnknown is returned by proactive sends before the agent's
 	// creator has messaged the agent at least once.
-	ErrCreatorUnknown = errors.New("waagent: creator not known yet; send the agent a message first")
-	// ErrPollConflict is returned by Run when another process keeps polling the same key.
-	ErrPollConflict = errors.New("waagent: another poller is using this API key (HTTP 409)")
+	ErrCreatorUnknown = errors.New(
+		"waagent: creator not known yet; send the agent a message first",
+	)
+	// ErrPollConflict is returned by Run when another process keeps
+	// polling the same key.
+	ErrPollConflict = errors.New(
+		"waagent: another poller is using this API key (HTTP 409)",
+	)
 )
 
 func apiErr(err error) *APIError {

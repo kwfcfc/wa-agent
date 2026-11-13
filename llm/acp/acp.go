@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 // Package acp is a waagent.LLM backed by an Agent Client Protocol agent
-// running as a subprocess: dsh --profile acp, claude-agent-acp, pi-acp and
-// so on. The agent keeps its own persistent sessions, tools and context;
-// the bridge only forwards each WhatsApp turn as a prompt and sends back the
-// agent's last message of the turn, so tool calls, thoughts and narration
-// between tool calls never reach the chat.
-//
-// One waagent session maps to one agent session. The mapping can be saved
-// to a file, so a restarted bridge resumes the same agent sessions
-// (session/resume) instead of starting over.
+// subprocess (dsh --profile acp, claude-agent-acp, pi-acp, ...). The agent
+// owns sessions, tools and context; each turn is sent as a prompt and only
+// the agent's last message of the turn goes back to the chat. One waagent
+// session maps to one agent session, resumed after a restart.
 package acp
 
 import (
@@ -38,16 +33,14 @@ type Config struct {
 	// Dir is the agent's working directory and the cwd of every session.
 	// Default: the current directory. It is made absolute.
 	Dir string
-	// PassEnv names the variables the agent inherits from this process, on
-	// top of BaseEnv; nothing else is passed, so WA_API_KEY and other bridge
-	// secrets never reach the agent or the commands it runs. A trailing "*"
-	// matches a prefix ("DSH_*"). Example: DEEPSEEK_API_KEY, DSH_HOME.
+	// PassEnv names the variables inherited on top of BaseEnv ("DSH_*"
+	// matches a prefix). Nothing else is passed, so WA_API_KEY never
+	// reaches the agent.
 	PassEnv []string
 	// Env sets further variables (KEY=value), overriding inherited ones.
 	Env []string
-	// StatePath is a JSON file remembering which agent session belongs to
-	// which waagent session, so sessions survive a restart. Empty keeps the
-	// mapping in memory.
+	// StatePath stores the session mapping across restarts; empty keeps it
+	// in memory.
 	StatePath string
 	// Instructions are prepended to the first prompt of every new agent
 	// session (ACP has no system prompt), e.g. "this is WhatsApp: be brief".
@@ -58,7 +51,8 @@ type Config struct {
 	// Stderr receives the agent's own logs. Default os.Stderr.
 	Stderr io.Writer
 	Logger *slog.Logger
-	// StartTimeout bounds starting the process and the initialize call. Default 60s.
+	// StartTimeout bounds starting the process and the initialize call.
+	// Default 60s.
 	StartTimeout time.Duration
 }
 
@@ -107,7 +101,12 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.StartTimeout <= 0 {
 		cfg.StartTimeout = 60 * time.Second
 	}
-	a := &Adapter{cfg: cfg, log: cfg.Logger, sessions: map[string]string{}, open: map[string]bool{}}
+	a := &Adapter{
+		cfg:      cfg,
+		log:      cfg.Logger,
+		sessions: map[string]string{},
+		open:     map[string]bool{},
+	}
 	if cfg.StatePath != "" {
 		data, err := os.ReadFile(cfg.StatePath)
 		switch {
@@ -136,12 +135,16 @@ func (a *Adapter) Capabilities() waagent.Capabilities {
 }
 
 // Reply sends the turn as one prompt and returns the agent's final message.
-func (a *Adapter) Reply(ctx context.Context, t *waagent.Turn) (*waagent.Reply, error) {
+func (a *Adapter) Reply(
+	ctx context.Context,
+	t *waagent.Turn,
+) (*waagent.Reply, error) {
 	c, caps, err := a.ensure(ctx)
 	if err != nil {
 		return nil, err
 	}
-	sid, fresh, err := a.session(ctx, c, caps, key(t.ChatID, t.SessionID), t.FirstTurn)
+	k := key(t.ChatID, t.SessionID)
+	sid, fresh, err := a.session(ctx, c, caps, k, t.FirstTurn)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +153,10 @@ func (a *Adapter) Reply(ctx context.Context, t *waagent.Turn) (*waagent.Reply, e
 	c.subscribe(sid, col.add)
 	defer c.unsubscribe(sid)
 
-	id, ch, err := c.send("session/prompt", map[string]any{"sessionId": sid, "prompt": a.prompt(t, caps, fresh)})
+	id, ch, err := c.send(
+		"session/prompt",
+		map[string]any{"sessionId": sid, "prompt": a.prompt(t, caps, fresh)},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -176,16 +182,23 @@ func (a *Adapter) Reply(ctx context.Context, t *waagent.Turn) (*waagent.Reply, e
 	}
 
 	text := col.final()
-	a.log.Debug("acp: turn finished", "stop", res.StopReason, "tool_calls", col.tools, "messages", len(col.msgs))
+	a.log.Debug("acp: turn finished", "stop", res.StopReason,
+		"tool_calls", col.tools, "messages", len(col.msgs))
 	if text == "" {
-		return nil, fmt.Errorf("acp: agent finished (%s) without a text answer", res.StopReason)
+		return nil, fmt.Errorf(
+			"acp: agent finished (%s) without a text answer",
+			res.StopReason,
+		)
 	}
 	return waagent.TextReply(text), nil
 }
 
 // ResetSession closes the agent session behind a waagent session whose
 // context ended (/clear, /delete, idle reset); the next turn gets a new one.
-func (a *Adapter) ResetSession(ctx context.Context, chatID, sessionID string) error {
+func (a *Adapter) ResetSession(
+	ctx context.Context,
+	chatID, sessionID string,
+) error {
 	a.mu.Lock()
 	k := key(chatID, sessionID)
 	sid, ok := a.sessions[k]
@@ -198,7 +211,8 @@ func (a *Adapter) ResetSession(ctx context.Context, chatID, sessionID string) er
 	if ok && wasOpen && caps.close && c != nil && c.alive() {
 		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		if cerr := c.call(cctx, "session/close", map[string]string{"sessionId": sid}, nil); cerr != nil {
+		params := map[string]string{"sessionId": sid}
+		if cerr := c.call(cctx, "session/close", params, nil); cerr != nil {
 			a.log.Warn("acp: session/close failed", "err", cerr)
 		}
 	}
@@ -253,15 +267,25 @@ func (a *Adapter) ensure(ctx context.Context) (*conn, agentCaps, error) {
 	err = c.call(sctx, "initialize", map[string]any{
 		"protocolVersion": protocolVersion,
 		// No client filesystem or terminal: the agent uses its own tools.
-		"clientCapabilities": map[string]any{"fs": map[string]bool{"readTextFile": false, "writeTextFile": false}, "terminal": false},
-		"clientInfo":         map[string]string{"name": "waagent", "version": "0"},
+		"clientCapabilities": map[string]any{
+			"fs": map[string]bool{
+				"readTextFile":  false,
+				"writeTextFile": false,
+			},
+			"terminal": false,
+		},
+		"clientInfo": map[string]string{
+			"name":    "waagent",
+			"version": "0",
+		},
 	}, &init)
 	if err != nil {
 		c.close(2 * time.Second)
 		return nil, agentCaps{}, fmt.Errorf("acp: initialize: %w", err)
 	}
 	if init.ProtocolVersion != protocolVersion {
-		a.log.Warn("acp: agent speaks another protocol version", "version", init.ProtocolVersion)
+		a.log.Warn("acp: agent speaks another protocol version",
+			"version", init.ProtocolVersion)
 	}
 	sc := init.AgentCapabilities.SessionCapabilities
 	caps = agentCaps{
@@ -269,7 +293,8 @@ func (a *Adapter) ensure(ctx context.Context) (*conn, agentCaps, error) {
 		resume: present(sc.Resume),
 		close:  present(sc.Close),
 	}
-	a.log.Info("acp: agent started", "agent", init.AgentInfo.Name, "version", init.AgentInfo.Version,
+	a.log.Info("acp: agent started", "agent", init.AgentInfo.Name,
+		"version", init.AgentInfo.Version,
 		"image", caps.image, "resume", caps.resume)
 
 	a.mu.Lock()
@@ -278,12 +303,20 @@ func (a *Adapter) ensure(ctx context.Context) (*conn, agentCaps, error) {
 	return c, caps, nil
 }
 
-func present(raw json.RawMessage) bool { return len(raw) > 0 && string(raw) != "null" }
+func present(raw json.RawMessage) bool {
+	return len(raw) > 0 && string(raw) != "null"
+}
 
 // session returns the agent session for a waagent session: the open one,
 // a resumed one after a restart, or a new one. fresh means it was just
 // created, so the instructions go into its first prompt.
-func (a *Adapter) session(ctx context.Context, c *conn, caps agentCaps, k string, firstTurn bool) (string, bool, error) {
+func (a *Adapter) session(
+	ctx context.Context,
+	c *conn,
+	caps agentCaps,
+	k string,
+	firstTurn bool,
+) (string, bool, error) {
 	a.mu.Lock()
 	sid, known := a.sessions[k]
 	open := a.open[sid]
@@ -296,7 +329,11 @@ func (a *Adapter) session(ctx context.Context, c *conn, caps agentCaps, k string
 		return sid, false, nil
 	}
 	if known && caps.resume {
-		err := c.call(ctx, "session/resume", map[string]any{"sessionId": sid, "cwd": a.cfg.Dir, "mcpServers": []any{}}, nil)
+		err := c.call(ctx, "session/resume", map[string]any{
+			"sessionId":  sid,
+			"cwd":        a.cfg.Dir,
+			"mcpServers": []any{},
+		}, nil)
 		if err == nil {
 			a.mu.Lock()
 			a.open[sid] = true
@@ -306,13 +343,15 @@ func (a *Adapter) session(ctx context.Context, c *conn, caps agentCaps, k string
 		if ctx.Err() != nil {
 			return "", false, ctx.Err()
 		}
-		a.log.Warn("acp: resume failed; starting a new agent session", "err", err)
+		a.log.Warn("acp: resume failed; starting a new agent session",
+			"err", err)
 	}
 
 	var res struct {
 		SessionID string `json:"sessionId"`
 	}
-	if err := c.call(ctx, "session/new", map[string]any{"cwd": a.cfg.Dir, "mcpServers": []any{}}, &res); err != nil {
+	params := map[string]any{"cwd": a.cfg.Dir, "mcpServers": []any{}}
+	if err := c.call(ctx, "session/new", params, &res); err != nil {
 		return "", false, fmt.Errorf("acp: session/new: %w", err)
 	}
 	if res.SessionID == "" {
@@ -331,12 +370,18 @@ func (a *Adapter) session(ctx context.Context, c *conn, caps agentCaps, k string
 
 // prompt converts a turn into ACP content blocks. Adjacent text is joined;
 // images go as image blocks when the agent takes them.
-func (a *Adapter) prompt(t *waagent.Turn, caps agentCaps, fresh bool) []map[string]any {
+func (a *Adapter) prompt(
+	t *waagent.Turn,
+	caps agentCaps,
+	fresh bool,
+) []map[string]any {
 	var blocks []map[string]any
 	var text []string
 	flush := func() {
 		if len(text) > 0 {
-			blocks = append(blocks, map[string]any{"type": "text", "text": strings.Join(text, "\n")})
+			blocks = append(blocks, map[string]any{
+				"type": "text", "text": strings.Join(text, "\n"),
+			})
 			text = nil
 		}
 	}
@@ -344,35 +389,50 @@ func (a *Adapter) prompt(t *waagent.Turn, caps agentCaps, fresh bool) []map[stri
 		text = append(text, a.cfg.Instructions, "")
 	}
 	if t.QuotedText != "" {
-		text = append(text, fmt.Sprintf("（回复你之前的消息：“%s”）", t.QuotedText))
+		text = append(text,
+			fmt.Sprintf("（回复你之前的消息：“%s”）", t.QuotedText))
 	}
 	for _, p := range t.Parts {
 		switch {
 		case p.Kind == waagent.PartText:
 			text = append(text, p.Text)
-		case (p.Kind == waagent.PartImage || p.Kind == waagent.PartSticker) && caps.image && len(p.Data) > 0:
+		case (p.Kind == waagent.PartImage ||
+			p.Kind == waagent.PartSticker) && caps.image && len(p.Data) > 0:
 			flush()
-			blocks = append(blocks, map[string]any{"type": "image", "mimeType": p.MIMEType,
-				"data": base64.StdEncoding.EncodeToString(p.Data)})
+			blocks = append(blocks, map[string]any{
+				"type":     "image",
+				"mimeType": p.MIMEType,
+				"data":     base64.StdEncoding.EncodeToString(p.Data),
+			})
 			if p.Text != "" {
 				text = append(text, p.Text)
 			}
 		default:
-			text = append(text, strings.TrimSpace(fmt.Sprintf("[用户发送了 %s 附件，无法直接读取] %s", p.Kind, p.Text)))
+			note := fmt.Sprintf(
+				"[用户发送了 %s 附件，无法直接读取] %s", p.Kind, p.Text)
+			text = append(text, strings.TrimSpace(note))
 		}
 	}
 	flush()
 	if len(blocks) == 0 {
-		blocks = append(blocks, map[string]any{"type": "text", "text": "（空消息）"})
+		blocks = append(blocks, map[string]any{
+			"type": "text", "text": "（空消息）",
+		})
 	}
 	return blocks
 }
 
 // handleRequest answers requests from the agent. Only permission requests
 // are expected: the client advertises no filesystem or terminal.
-func (a *Adapter) handleRequest(method string, params json.RawMessage) (any, *rpcError) {
+func (a *Adapter) handleRequest(
+	method string,
+	params json.RawMessage,
+) (any, *rpcError) {
 	if method != "session/request_permission" {
-		return nil, &rpcError{Code: -32601, Message: "method not found: " + method}
+		return nil, &rpcError{
+			Code:    -32601,
+			Message: "method not found: " + method,
+		}
 	}
 	var p struct {
 		ToolCall struct {
@@ -391,15 +451,23 @@ func (a *Adapter) handleRequest(method string, params json.RawMessage) (any, *rp
 	if a.cfg.AllowTools {
 		want = []string{"allow_once", "allow_always"}
 	}
-	a.log.Info("acp: agent asked for permission", "tool", p.ToolCall.Title, "kind", p.ToolCall.Kind, "allowed", a.cfg.AllowTools)
+	a.log.Info("acp: agent asked for permission", "tool", p.ToolCall.Title,
+		"kind", p.ToolCall.Kind, "allowed", a.cfg.AllowTools)
 	for _, kind := range want {
 		for _, o := range p.Options {
 			if o.Kind == kind {
-				return map[string]any{"outcome": map[string]string{"outcome": "selected", "optionId": o.OptionID}}, nil
+				return map[string]any{
+					"outcome": map[string]string{
+						"outcome":  "selected",
+						"optionId": o.OptionID,
+					},
+				}, nil
 			}
 		}
 	}
-	return map[string]any{"outcome": map[string]string{"outcome": "cancelled"}}, nil
+	return map[string]any{
+		"outcome": map[string]string{"outcome": "cancelled"},
+	}, nil
 }
 
 func (a *Adapter) saveLocked() error {
@@ -455,7 +523,8 @@ func (c *collector) add(raw json.RawMessage) {
 			return
 		}
 		n := len(c.msgs)
-		if n == 0 || c.afterTool || (u.MessageID != "" && c.msgs[n-1].id != u.MessageID) {
+		if n == 0 || c.afterTool ||
+			(u.MessageID != "" && c.msgs[n-1].id != u.MessageID) {
 			c.msgs = append(c.msgs, agentMsg{id: u.MessageID})
 			n++
 		}

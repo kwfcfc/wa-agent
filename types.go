@@ -54,8 +54,9 @@ func (t MessageType) IsMedia() bool {
 // InboundMessage is one element of value.messages in GET /updates.
 // Unknown types are kept: Type is set and Raw holds the original JSON.
 type InboundMessage struct {
-	ID        string          `json:"id"`
-	From      string          `json:"from"` // "user:<id>"; pass it back unchanged as "to"
+	ID string `json:"id"`
+	// From is "user:<id>"; pass it back unchanged as "to".
+	From      string          `json:"from"`
 	Timestamp FlexTime        `json:"timestamp"`
 	Type      MessageType     `json:"type"`
 	Text      *TextContent    `json:"text,omitempty"`
@@ -152,7 +153,7 @@ type MessageContext struct {
 	From      string `json:"from,omitempty"`
 }
 
-// Status is one element of value.statuses (delivery state of a message we sent).
+// Status is one element of value.statuses (delivery state of a sent message).
 type Status struct {
 	ID          string          `json:"id"`
 	Status      string          `json:"status"`

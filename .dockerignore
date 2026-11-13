@@ -10,6 +10,4 @@
 !dsh/package-lock.json
 !dsh/manager.patch.yml
 !dsh/dsh.sh
-!build/
 **/*_test.go
-build/*.tar

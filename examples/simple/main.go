@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-// Command simple connects one WhatsApp agent chat to an OpenAI-compatible model.
+// Command simple connects one WhatsApp agent chat to an OpenAI-compatible
+// model.
 //
-//	WA_API_KEY=...      # WhatsApp → Settings → Agents → your agent → Chat info → API key
+//	WA_API_KEY=...      # WhatsApp → Settings → Agents → Chat info → API key
 //	LLM_BASE_URL=https://api.openai.com/v1
 //	LLM_API_KEY=...
 //	LLM_MODEL=gpt-4o-mini
@@ -25,11 +26,12 @@ func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
 	llm := openai.New(openai.Config{
-		BaseURL:      os.Getenv("LLM_BASE_URL"),
-		APIKey:       os.Getenv("LLM_API_KEY"),
-		Model:        envOr("LLM_MODEL", "gpt-4o-mini"),
-		Vision:       os.Getenv("LLM_VISION") == "1",
-		SystemPrompt: "你是用户在 WhatsApp 上的私人助理。回答简洁，适合在手机上阅读。",
+		BaseURL: os.Getenv("LLM_BASE_URL"),
+		APIKey:  os.Getenv("LLM_API_KEY"),
+		Model:   envOr("LLM_MODEL", "gpt-4o-mini"),
+		Vision:  os.Getenv("LLM_VISION") == "1",
+		SystemPrompt: "你是用户在 WhatsApp 上的私人助理。" +
+			"回答简洁，适合在手机上阅读。",
 	})
 
 	store, err := waagent.NewFileStore(envOr("WA_STATE", "waagent-state.json"))
@@ -49,7 +51,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
 	defer stop()
 	if err := bridge.Run(ctx); err != nil {
 		log.Error("bridge stopped", "err", err)

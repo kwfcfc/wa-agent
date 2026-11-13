@@ -21,14 +21,20 @@ type Texts struct {
 	UsageSwitch        string
 	UsageRename        string
 	DefaultSessionName string // %d = seq
-	SessionLabel       string // %d = seq, %s = name; prefixed to replies when a chat has several sessions
+	// SessionLabel (%d = seq, %s = name) prefixes replies when a chat has
+	// several sessions.
+	SessionLabel string
 
 	LLMError      string
 	Stopped       string // a running reply was cancelled by /stop
 	NothingToStop string
-	IdleReset     string // %s = idle duration; prefixed to the first reply of a fresh context
+	// IdleReset (%s = idle duration) prefixes the first reply of a fresh
+	// context.
+	IdleReset string
 
-	MediaNote       string // %s = kind name, %s = MIME type; media the model cannot take
+	// MediaNote (%s = kind name, %s = MIME type): media the model cannot
+	// take.
+	MediaNote       string
 	MediaTooLarge   string // %s = kind name
 	MediaFailed     string // %s = kind name
 	UnsupportedType string // %s = WhatsApp message type

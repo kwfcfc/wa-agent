@@ -18,8 +18,8 @@ import (
 type Session struct {
 	ID         string    `json:"id"`
 	Name       string    `json:"name"`
-	Seq        int       `json:"seq"`   // number shown to the user (#1, #2, ...)
-	Turns      int       `json:"turns"` // turns in the current context; reset when the context ends
+	Seq        int       `json:"seq"`   // number shown to the user (#1, ...)
+	Turns      int       `json:"turns"` // turns in the current context
 	CreatedAt  time.Time `json:"created_at"`
 	LastActive time.Time `json:"last_active"`
 }
@@ -37,19 +37,33 @@ type MessageBinding struct {
 // (for at-least-once delivery across restarts), sessions, message→session
 // bindings, and the verified creator id. chatID is never the API key.
 type Store interface {
-	LoadInbox(ctx context.Context, chatID string) (offset *int64, pending []InboundMessage, err error)
+	LoadInbox(
+		ctx context.Context,
+		chatID string,
+	) (offset *int64, pending []InboundMessage, err error)
 	// CommitPoll atomically records the next offset and queues the page's
 	// messages, returning only those not already pending or acknowledged.
-	CommitPoll(ctx context.Context, chatID string, nextOffset int64, msgs []InboundMessage) (fresh []InboundMessage, err error)
+	CommitPoll(
+		ctx context.Context,
+		chatID string,
+		nextOffset int64,
+		msgs []InboundMessage,
+	) (fresh []InboundMessage, err error)
 	Ack(ctx context.Context, chatID string, messageIDs ...string) error
 
-	Sessions(ctx context.Context, chatID string) (sessions []Session, activeID string, err error)
+	Sessions(
+		ctx context.Context,
+		chatID string,
+	) (sessions []Session, activeID string, err error)
 	SaveSession(ctx context.Context, chatID string, s Session) error
 	DeleteSession(ctx context.Context, chatID, sessionID string) error
 	SetActiveSession(ctx context.Context, chatID, sessionID string) error
 
 	BindMessage(ctx context.Context, chatID string, b MessageBinding) error
-	LookupMessage(ctx context.Context, chatID, messageID string) (MessageBinding, bool, error)
+	LookupMessage(
+		ctx context.Context,
+		chatID, messageID string,
+	) (MessageBinding, bool, error)
 
 	Creator(ctx context.Context, chatID string) (string, error)
 	SetCreator(ctx context.Context, chatID, userID string) error
@@ -73,13 +87,16 @@ type chatState struct {
 // MemoryStore keeps everything in memory. State is lost on restart, so the
 // bridge starts from new messages and sessions start over.
 type MemoryStore struct {
-	mu      sync.Mutex
-	chats   map[string]*chatState
-	persist func(map[string]*chatState) error // called under mu after each change
+	mu    sync.Mutex
+	chats map[string]*chatState
+	// persist is called under mu after each change.
+	persist func(map[string]*chatState) error
 }
 
 // NewMemoryStore returns an empty in-memory store.
-func NewMemoryStore() *MemoryStore { return &MemoryStore{chats: map[string]*chatState{}} }
+func NewMemoryStore() *MemoryStore {
+	return &MemoryStore{chats: map[string]*chatState{}}
+}
 
 func (m *MemoryStore) state(chatID string) *chatState {
 	st, ok := m.chats[chatID]
@@ -100,7 +117,10 @@ func (m *MemoryStore) changed() error {
 	return m.persist(m.chats)
 }
 
-func (m *MemoryStore) LoadInbox(_ context.Context, chatID string) (*int64, []InboundMessage, error) {
+func (m *MemoryStore) LoadInbox(
+	_ context.Context,
+	chatID string,
+) (*int64, []InboundMessage, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	st := m.state(chatID)
@@ -112,7 +132,12 @@ func (m *MemoryStore) LoadInbox(_ context.Context, chatID string) (*int64, []Inb
 	return off, append([]InboundMessage(nil), st.Pending...), nil
 }
 
-func (m *MemoryStore) CommitPoll(_ context.Context, chatID string, next int64, msgs []InboundMessage) ([]InboundMessage, error) {
+func (m *MemoryStore) CommitPoll(
+	_ context.Context,
+	chatID string,
+	next int64,
+	msgs []InboundMessage,
+) ([]InboundMessage, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	st := m.state(chatID)
@@ -136,7 +161,11 @@ func (m *MemoryStore) CommitPoll(_ context.Context, chatID string, next int64, m
 	return fresh, m.changed()
 }
 
-func (m *MemoryStore) Ack(_ context.Context, chatID string, ids ...string) error {
+func (m *MemoryStore) Ack(
+	_ context.Context,
+	chatID string,
+	ids ...string,
+) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -161,7 +190,10 @@ func (m *MemoryStore) Ack(_ context.Context, chatID string, ids ...string) error
 	return m.changed()
 }
 
-func (m *MemoryStore) Sessions(_ context.Context, chatID string) ([]Session, string, error) {
+func (m *MemoryStore) Sessions(
+	_ context.Context,
+	chatID string,
+) ([]Session, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	st := m.state(chatID)
@@ -170,7 +202,11 @@ func (m *MemoryStore) Sessions(_ context.Context, chatID string) ([]Session, str
 	return out, st.Active, nil
 }
 
-func (m *MemoryStore) SaveSession(_ context.Context, chatID string, s Session) error {
+func (m *MemoryStore) SaveSession(
+	_ context.Context,
+	chatID string,
+	s Session,
+) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	st := m.state(chatID)
@@ -184,7 +220,10 @@ func (m *MemoryStore) SaveSession(_ context.Context, chatID string, s Session) e
 	return m.changed()
 }
 
-func (m *MemoryStore) DeleteSession(_ context.Context, chatID, sessionID string) error {
+func (m *MemoryStore) DeleteSession(
+	_ context.Context,
+	chatID, sessionID string,
+) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	st := m.state(chatID)
@@ -206,14 +245,21 @@ func (m *MemoryStore) DeleteSession(_ context.Context, chatID, sessionID string)
 	return m.changed()
 }
 
-func (m *MemoryStore) SetActiveSession(_ context.Context, chatID, sessionID string) error {
+func (m *MemoryStore) SetActiveSession(
+	_ context.Context,
+	chatID, sessionID string,
+) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.state(chatID).Active = sessionID
 	return m.changed()
 }
 
-func (m *MemoryStore) BindMessage(_ context.Context, chatID string, b MessageBinding) error {
+func (m *MemoryStore) BindMessage(
+	_ context.Context,
+	chatID string,
+	b MessageBinding,
+) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	st := m.state(chatID)
@@ -226,7 +272,10 @@ func (m *MemoryStore) BindMessage(_ context.Context, chatID string, b MessageBin
 		for _, v := range st.Bindings {
 			all = append(all, v)
 		}
-		sort.Slice(all, func(i, j int) bool { return all[i].At.Before(all[j].At) })
+		sort.Slice(
+			all,
+			func(i, j int) bool { return all[i].At.Before(all[j].At) },
+		)
 		for _, v := range all[:len(all)-maxBindings] {
 			delete(st.Bindings, v.MessageID)
 		}
@@ -234,20 +283,29 @@ func (m *MemoryStore) BindMessage(_ context.Context, chatID string, b MessageBin
 	return m.changed()
 }
 
-func (m *MemoryStore) LookupMessage(_ context.Context, chatID, messageID string) (MessageBinding, bool, error) {
+func (m *MemoryStore) LookupMessage(
+	_ context.Context,
+	chatID, messageID string,
+) (MessageBinding, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	b, ok := m.state(chatID).Bindings[messageID]
 	return b, ok, nil
 }
 
-func (m *MemoryStore) Creator(_ context.Context, chatID string) (string, error) {
+func (m *MemoryStore) Creator(
+	_ context.Context,
+	chatID string,
+) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.state(chatID).Creator, nil
 }
 
-func (m *MemoryStore) SetCreator(_ context.Context, chatID, userID string) error {
+func (m *MemoryStore) SetCreator(
+	_ context.Context,
+	chatID, userID string,
+) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.state(chatID).Creator = userID

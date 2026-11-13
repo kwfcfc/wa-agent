@@ -38,7 +38,12 @@ func (l *recLLM) Turns() []*Turn {
 	return append([]*Turn(nil), l.turns...)
 }
 
-func startBridge(t *testing.T, f *fakeAPI, llm LLM, mod func(*Options)) *Bridge {
+func startBridge(
+	t *testing.T,
+	f *fakeAPI,
+	llm LLM,
+	mod func(*Options),
+) *Bridge {
 	t.Helper()
 	opts := Options{
 		LLM:           llm,
@@ -85,7 +90,12 @@ func quotedOf(m map[string]any) string {
 
 func TestTextRoundTrip(t *testing.T) {
 	f := newFakeAPI(t)
-	llm := &recLLM{reply: func(*Turn) *Reply { return TextReply("## 标题\n**hi** there, see [docs](https://x.y)") }}
+	llm := &recLLM{
+		reply: func(*Turn) *Reply {
+			return TextReply(
+				"## 标题\n**hi** there, see [docs](https://x.y)")
+		},
+	}
 	startBridge(t, f, llm, nil)
 
 	in := textMsg(f.creator, "hello")
@@ -96,14 +106,17 @@ func TestTextRoundTrip(t *testing.T) {
 	if out["to"] != f.creator || out["messaging_product"] != "whatsapp" {
 		t.Fatalf("bad envelope: %v", out)
 	}
-	if got, want := textOf(out), "*标题*\n*hi* there, see docs (https://x.y)"; got != want {
+	if got, want := textOf(
+		out,
+	), "*标题*\n*hi* there, see docs (https://x.y)"; got != want {
 		t.Fatalf("formatted text = %q, want %q", got, want)
 	}
 	if quotedOf(out) != in["id"] {
 		t.Fatalf("reply should quote the inbound message")
 	}
 	turn := llm.Turns()[0]
-	if turn.UserID != f.creator || turn.UserName != "Pusen" || turn.SessionName != "会话 1" {
+	if turn.UserID != f.creator || turn.UserName != "Pusen" ||
+		turn.SessionName != "会话 1" {
 		t.Fatalf("turn metadata: %+v", turn)
 	}
 	f.mu.Lock()
@@ -121,9 +134,16 @@ func TestNonCreatorIsDropped(t *testing.T) {
 
 	f.push(textMsg("user:999", "let me in"))
 	f.push(textMsg(f.creator, "hi"))
-	eventually(t, "creator reply", func() bool { return len(f.sentCopy()) == 1 })
+	eventually(
+		t,
+		"creator reply",
+		func() bool { return len(f.sentCopy()) == 1 },
+	)
 	if n := len(llm.Turns()); n != 1 || llm.Turns()[0].Text() != "hi" {
-		t.Fatalf("only the creator's message should reach the LLM, got %d turns", n)
+		t.Fatalf(
+			"only the creator's message should reach the LLM, got %d turns",
+			n,
+		)
 	}
 }
 
@@ -134,7 +154,10 @@ func TestBatchingImageAndText(t *testing.T) {
 
 	img := []byte("\x89PNG\r\n\x1a\nfake-image-bytes")
 	mid := f.addMedia(img, "image/png")
-	f.push(mediaMsg(f.creator, "image", mid, "image/png", "看这个"), textMsg(f.creator, "这是什么？"))
+	f.push(
+		mediaMsg(f.creator, "image", mid, "image/png", "看这个"),
+		textMsg(f.creator, "这是什么？"),
+	)
 	eventually(t, "reply", func() bool { return len(f.sentCopy()) == 1 })
 
 	turns := llm.Turns()
@@ -142,8 +165,14 @@ func TestBatchingImageAndText(t *testing.T) {
 		t.Fatalf("expected one turn with two parts, got %d turns", len(turns))
 	}
 	p := turns[0].Parts[0]
-	if p.Kind != PartImage || !bytes.Equal(p.Data, img) || p.Text != "看这个" || p.MIMEType != "image/png" {
-		t.Fatalf("image part wrong: kind=%s caption=%q mime=%s", p.Kind, p.Text, p.MIMEType)
+	if p.Kind != PartImage || !bytes.Equal(p.Data, img) || p.Text != "看这个" ||
+		p.MIMEType != "image/png" {
+		t.Fatalf(
+			"image part wrong: kind=%s caption=%q mime=%s",
+			p.Kind,
+			p.Text,
+			p.MIMEType,
+		)
 	}
 }
 
@@ -199,8 +228,14 @@ func TestSessionsCommandsAndQuoteRouting(t *testing.T) {
 		t.Fatalf("quoted reply should go to session #1, got %q", textOf(r4))
 	}
 	turns := llm.Turns()
-	if turns[0].SessionID != turns[2].SessionID || turns[0].SessionID == turns[1].SessionID {
-		t.Fatalf("session routing wrong: %s %s %s", turns[0].SessionID, turns[1].SessionID, turns[2].SessionID)
+	if turns[0].SessionID != turns[2].SessionID ||
+		turns[0].SessionID == turns[1].SessionID {
+		t.Fatalf(
+			"session routing wrong: %s %s %s",
+			turns[0].SessionID,
+			turns[1].SessionID,
+			turns[2].SessionID,
+		)
 	}
 	if turns[2].QuotedText == "" {
 		t.Fatalf("quoted snippet should be passed to the LLM")
@@ -208,7 +243,8 @@ func TestSessionsCommandsAndQuoteRouting(t *testing.T) {
 
 	f.push(textMsg(f.creator, "/list"))
 	list := textOf(waitSent(5))
-	if !strings.Contains(list, "▶ #2 工作") || !strings.Contains(list, "#1 会话 1") {
+	if !strings.Contains(list, "▶ #2 工作") ||
+		!strings.Contains(list, "#1 会话 1") {
 		t.Fatalf("/list = %q", list)
 	}
 
@@ -221,8 +257,11 @@ func TestSessionsCommandsAndQuoteRouting(t *testing.T) {
 	f.push(textMsg(f.creator, "after clear"))
 	waitSent(8)
 	turns = llm.Turns()
-	if last := turns[len(turns)-1]; last.SessionID == turns[0].SessionID || last.SessionName != "会话 1" {
-		t.Fatalf("/clear without a resetter should rotate the id and keep the name")
+	if last := turns[len(turns)-1]; last.SessionID == turns[0].SessionID ||
+		last.SessionName != "会话 1" {
+		t.Fatalf(
+			"/clear without a resetter should rotate the id and keep the name",
+		)
 	}
 	f.push(textMsg(f.creator, "/unknown thing"))
 	waitSent(9)
@@ -236,7 +275,12 @@ func TestLongReplyAndMediaReply(t *testing.T) {
 	long := strings.Repeat("这是一句很长的话。", 1000) // 9000 runes
 	png := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{1}, 100)...)
 	llm := &recLLM{reply: func(*Turn) *Reply {
-		return &Reply{Parts: []Part{TextPart(long), {Kind: PartImage, Data: png, Text: "图表"}}}
+		return &Reply{
+			Parts: []Part{
+				TextPart(long),
+				{Kind: PartImage, Data: png, Text: "图表"},
+			},
+		}
 	}}
 	startBridge(t, f, llm, nil)
 
@@ -258,7 +302,8 @@ func TestLongReplyAndMediaReply(t *testing.T) {
 		t.Fatalf("text lost while splitting: %d runes", total)
 	}
 	img := sent[3]
-	if img["type"] != "image" || img["image"].(map[string]any)["caption"] != "图表" {
+	if img["type"] != "image" ||
+		img["image"].(map[string]any)["caption"] != "图表" {
 		t.Fatalf("bad image message: %v", img)
 	}
 }
@@ -266,12 +311,20 @@ func TestLongReplyAndMediaReply(t *testing.T) {
 func TestProactiveSend(t *testing.T) {
 	f := newFakeAPI(t)
 	b := startBridge(t, f, &recLLM{}, nil)
-	if err := b.Send(context.Background(), "main", TextReply("x")); err != ErrCreatorUnknown {
+	if err := b.Send(
+		context.Background(),
+		"main",
+		TextReply("x"),
+	); err != ErrCreatorUnknown {
 		t.Fatalf("expected ErrCreatorUnknown, got %v", err)
 	}
 	f.push(textMsg(f.creator, "hi"))
 	eventually(t, "reply", func() bool { return len(f.sentCopy()) == 1 })
-	if err := b.Send(context.Background(), "main", TextReply("构建完成")); err != nil {
+	if err := b.Send(
+		context.Background(),
+		"main",
+		TextReply("构建完成"),
+	); err != nil {
 		t.Fatal(err)
 	}
 	if got := textOf(f.sentCopy()[1]); got != "构建完成" {
@@ -284,14 +337,35 @@ func TestPendingSurvivesRestart(t *testing.T) {
 	f := newFakeAPI(t)
 	fp := KeyFingerprint(f.key)
 	// A message that was polled but never processed before a crash.
-	m := InboundMessage{ID: "wamid.pending", From: f.creator, Type: TypeText, Text: &TextContent{Body: "still there?"}}
-	f.push(map[string]any{"id": m.ID, "from": m.From, "type": "text", "text": map[string]any{"body": "still there?"}})
-	if _, err := store.CommitPoll(context.Background(), fp, 2, []InboundMessage{m}); err != nil {
+	m := InboundMessage{
+		ID:   "wamid.pending",
+		From: f.creator,
+		Type: TypeText,
+		Text: &TextContent{Body: "still there?"},
+	}
+	f.push(
+		map[string]any{
+			"id":   m.ID,
+			"from": m.From,
+			"type": "text",
+			"text": map[string]any{"body": "still there?"},
+		},
+	)
+	if _, err := store.CommitPoll(
+		context.Background(),
+		fp,
+		2,
+		[]InboundMessage{m},
+	); err != nil {
 		t.Fatal(err)
 	}
 	llm := &recLLM{}
 	startBridge(t, f, llm, func(o *Options) { o.Store = store })
-	eventually(t, "replayed reply", func() bool { return len(f.sentCopy()) == 1 })
+	eventually(
+		t,
+		"replayed reply",
+		func() bool { return len(f.sentCopy()) == 1 },
+	)
 	_, pending, _ := store.LoadInbox(context.Background(), fp)
 	if len(pending) != 0 {
 		t.Fatalf("message should be acknowledged after the reply")

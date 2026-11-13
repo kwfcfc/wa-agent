@@ -25,7 +25,7 @@ type ChatConfig struct {
 	// Name is used in logs and by Bridge.Send. Defaults to ID.
 	Name   string
 	APIKey string
-	// LLM overrides Options.LLM for this chat (a different model or persona per window).
+	// LLM overrides Options.LLM for this chat (e.g. a persona per window).
 	LLM LLM
 }
 
@@ -58,7 +58,8 @@ type Options struct {
 	DisableTyping   bool
 	DisableMarkdown bool // send LLM text as is instead of converting Markdown
 	Labels          LabelMode
-	SwitchOnQuote   bool // quoting another session's message also makes it active
+	// SwitchOnQuote makes quoting another session's message activate it.
+	SwitchOnQuote bool
 
 	// BatchWindow merges messages sent in quick succession (a photo, then a
 	// caption-like text) into one turn. Default 1.5s; negative disables.
@@ -107,7 +108,8 @@ type chat struct {
 	inflightMu sync.Mutex
 	inflight   context.CancelCauseFunc // cancels the running LLM turn (/stop)
 	stoppedMu  sync.Mutex
-	stopped    map[string]bool // /stop or /clear message ids that interrupted a turn
+	// ids of /stop and /clear messages that interrupted a turn
+	stopped map[string]bool
 
 	namesMu sync.Mutex
 	names   map[string]string
@@ -139,7 +141,12 @@ func New(opts Options, chats ...ChatConfig) (*Bridge, error) {
 	if opts.PollTimeout <= 0 || opts.PollTimeout > MaxPollTimeout {
 		opts.PollTimeout = MaxPollTimeout
 	}
-	b := &Bridge{opts: opts, log: opts.Logger, texts: opts.Texts.withDefaults(), store: opts.Store}
+	b := &Bridge{
+		opts:  opts,
+		log:   opts.Logger,
+		texts: opts.Texts.withDefaults(),
+		store: opts.Store,
+	}
 	seen := map[string]bool{}
 	for _, cc := range chats {
 		client, err := NewClient(cc.APIKey, opts.ClientOptions...)
@@ -151,7 +158,10 @@ func New(opts Options, chats ...ChatConfig) (*Bridge, error) {
 			id = client.Fingerprint()
 		}
 		if seen[id] || seen["key:"+client.Fingerprint()] {
-			return nil, fmt.Errorf("waagent: chat %q configured twice (one poller per API key)", id)
+			return nil, fmt.Errorf(
+				"waagent: chat %q configured twice (one poller per API key)",
+				id,
+			)
 		}
 		seen[id], seen["key:"+client.Fingerprint()] = true, true
 		name := cc.Name
@@ -209,7 +219,11 @@ func (b *Bridge) Run(ctx context.Context) error {
 // Send delivers a proactive message (a reminder, a finished job) to the
 // creator of the named chat, in its active session. The creator must have
 // messaged the agent at least once.
-func (b *Bridge) Send(ctx context.Context, chatNameOrID string, reply *Reply) error {
+func (b *Bridge) Send(
+	ctx context.Context,
+	chatNameOrID string,
+	reply *Reply,
+) error {
 	for _, c := range b.chats {
 		if c.name == chatNameOrID || c.id == chatNameOrID {
 			return c.sendProactive(ctx, reply)
@@ -247,11 +261,13 @@ func (c *chat) poll(ctx context.Context) error {
 			}
 			switch {
 			case IsAuth(err):
-				return fmt.Errorf("API key rejected, copy it again from the agent's Chat info: %w", err)
+				return fmt.Errorf("API key rejected, "+
+					"copy it again from the agent's Chat info: %w", err)
 			case IsPollConflict(err):
 				now := time.Now()
 				conflicts = append(conflicts, now)
-				for len(conflicts) > 0 && now.Sub(conflicts[0]) > 10*time.Minute {
+				for len(conflicts) > 0 &&
+					now.Sub(conflicts[0]) > 10*time.Minute {
 					conflicts = conflicts[1:]
 				}
 				if len(conflicts) >= 3 {
@@ -281,7 +297,8 @@ func (c *chat) poll(ctx context.Context) error {
 		c.rememberNames(u)
 		for _, s := range u.Statuses {
 			if s.Status == "failed" {
-				c.log.Warn("message delivery failed", "id", s.ID, "errors", string(s.Errors))
+				c.log.Warn("message delivery failed",
+					"id", s.ID, "errors", string(s.Errors))
 			}
 			if c.b.opts.OnStatus != nil {
 				c.b.opts.OnStatus(c.id, s)
@@ -289,7 +306,8 @@ func (c *chat) poll(ctx context.Context) error {
 		}
 		fresh, err := store.CommitPoll(ctx, c.id, *u.NextOffset, u.Messages)
 		if err != nil {
-			c.log.Error("store commit failed; will re-read this page", "err", err)
+			c.log.Error("store commit failed; will re-read this page",
+				"err", err)
 			_ = sleepCtx(ctx, 5*time.Second)
 			continue
 		}
@@ -329,7 +347,8 @@ func (c *chat) rememberNames(u *Updates) {
 				}
 			}
 		}
-		if len(u.Contacts) == 1 { // a single contact describes the page's sender
+		// A single contact describes the page's sender.
+		if len(u.Contacts) == 1 {
 			for _, m := range u.Messages {
 				c.names[m.From] = ct.Profile.Name
 			}
@@ -413,7 +432,8 @@ func (c *chat) handle(ctx context.Context, batch []InboundMessage) {
 		ids[i] = m.ID
 	}
 	ack := func() {
-		if err := store.Ack(context.WithoutCancel(ctx), c.id, ids...); err != nil {
+		actx := context.WithoutCancel(ctx)
+		if err := store.Ack(actx, c.id, ids...); err != nil {
 			c.log.Error("ack failed", "err", err)
 		}
 	}
@@ -481,8 +501,16 @@ func (c *chat) handle(ctx context.Context, batch []InboundMessage) {
 		reply = TextReply(c.b.texts.LLMError)
 	}
 	if reply != nil && !reply.NoReply && len(reply.Parts) > 0 {
-		if err := c.deliver(tctx, first.From, sess, reply, last.ID, r.notice); err != nil {
-			c.log.Error("reply delivery incomplete", "session", sess.ID, "err", err)
+		if err := c.deliver(
+			tctx,
+			first.From,
+			sess,
+			reply,
+			last.ID,
+			r.notice,
+		); err != nil {
+			c.log.Error("reply delivery incomplete",
+				"session", sess.ID, "err", err)
 		}
 	}
 	if reply != nil && reply.EndSession && context.Cause(tctx) == nil {
@@ -496,7 +524,11 @@ func (c *chat) handle(ctx context.Context, batch []InboundMessage) {
 // verifySender confirms the sender is the agent's creator. Meta accepts a
 // read receipt only for the creator's own messages, so the receipt (which
 // is sent anyway) doubles as the check.
-func (c *chat) verifySender(ctx context.Context, from, lastID string, typing bool) bool {
+func (c *chat) verifySender(
+	ctx context.Context,
+	from, lastID string,
+	typing bool,
+) bool {
 	creator, err := c.b.store.Creator(ctx, c.id)
 	if err != nil {
 		c.log.Error("load creator failed", "err", err)
@@ -511,7 +543,8 @@ func (c *chat) verifySender(ctx context.Context, from, lastID string, typing boo
 		}
 		return true
 	case IsNotCreator(err):
-		c.log.Warn("dropped a message from a sender who is not the agent's creator")
+		c.log.Warn("dropped a message from a sender " +
+			"who is not the agent's creator")
 		return false
 	case from == creator:
 		c.log.Warn("read receipt failed", "err", err)
@@ -553,7 +586,10 @@ type routed struct {
 // route picks the session for a turn: the session that produced a quoted
 // message wins, otherwise the active session; one is created if needed.
 // An active session idle for longer than IdleTimeout gets a fresh context.
-func (c *chat) route(ctx context.Context, batch []InboundMessage) (routed, error) {
+func (c *chat) route(
+	ctx context.Context,
+	batch []InboundMessage,
+) (routed, error) {
 	store := c.b.store
 	sessions, active, err := store.Sessions(ctx, c.id)
 	if err != nil {
@@ -586,8 +622,9 @@ func (c *chat) route(ctx context.Context, batch []InboundMessage) (routed, error
 			return routed{}, err
 		}
 		active = s.ID
-	} else if idle := time.Since(s.LastActive); quoted == "" && c.b.opts.IdleTimeout > 0 &&
-		s.Turns > 0 && idle > c.b.opts.IdleTimeout {
+	} else if idle := time.Since(s.LastActive); quoted == "" &&
+		c.b.opts.IdleTimeout > 0 && s.Turns > 0 &&
+		idle > c.b.opts.IdleTimeout {
 		if s, err = c.endSession(ctx, s, EndIdle); err != nil {
 			return routed{}, err
 		}
@@ -606,7 +643,11 @@ func (c *chat) route(ctx context.Context, batch []InboundMessage) (routed, error
 	return r, store.SaveSession(ctx, c.id, s)
 }
 
-func (c *chat) createSession(ctx context.Context, existing []Session, name string) (Session, error) {
+func (c *chat) createSession(
+	ctx context.Context,
+	existing []Session,
+	name string,
+) (Session, error) {
 	seq := 1
 	for _, s := range existing {
 		if s.Seq >= seq {
@@ -617,7 +658,13 @@ func (c *chat) createSession(ctx context.Context, existing []Session, name strin
 		name = fmt.Sprintf(c.b.texts.DefaultSessionName, seq)
 	}
 	now := time.Now()
-	s := Session{ID: newSessionID(), Name: name, Seq: seq, CreatedAt: now, LastActive: now}
+	s := Session{
+		ID:         newSessionID(),
+		Name:       name,
+		Seq:        seq,
+		CreatedAt:  now,
+		LastActive: now,
+	}
 	if err := c.b.store.SaveSession(ctx, c.id, s); err != nil {
 		return Session{}, err
 	}

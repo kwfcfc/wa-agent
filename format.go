@@ -14,9 +14,11 @@ import (
 // so replies are converted before sending.
 
 var (
-	reFence     = regexp.MustCompile("(?s)```[a-zA-Z0-9_+.-]*\\n?(.*?)```")
-	reInline    = regexp.MustCompile("`[^`\\n]+`")
-	reHeading   = regexp.MustCompile(`(?m)^[ \t]{0,3}#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`)
+	reFence   = regexp.MustCompile("(?s)```[a-zA-Z0-9_+.-]*\\n?(.*?)```")
+	reInline  = regexp.MustCompile("`[^`\\n]+`")
+	reHeading = regexp.MustCompile(
+		`(?m)^[ \t]{0,3}#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`,
+	)
 	reImage     = regexp.MustCompile(`!\[([^\]]*)\]\(([^)\s]+)[^)]*\)`)
 	reLink      = regexp.MustCompile(`\[([^\]]+)\]\(([^)\s]+)[^)]*\)`)
 	reBoldStar  = regexp.MustCompile(`\*\*([^\n*][^\n]*?)\*\*`)
@@ -114,7 +116,10 @@ func SplitText(s string, max int) []string {
 func bestCut(r []rune) int {
 	s := string(r)
 	minCut := len(r) / 2
-	for _, sep := range []string{"\n\n", "\n", "。", ". ", "！", "? ", "？", "；", "; ", "，", ", ", " "} {
+	seps := []string{
+		"\n\n", "\n", "。", ". ", "！", "? ", "？", "；", "; ", "，", ", ", " ",
+	}
+	for _, sep := range seps {
 		if i := strings.LastIndex(s, sep); i >= 0 {
 			cut := len([]rune(s[:i+len(sep)]))
 			if cut >= minCut {

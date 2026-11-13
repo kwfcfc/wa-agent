@@ -45,7 +45,9 @@ func WithBaseURL(u string) ClientOption {
 
 // WithHTTPClient replaces the HTTP client. Its Timeout must be zero or
 // longer than the poll timeout, because GET /updates is a long poll.
-func WithHTTPClient(h *http.Client) ClientOption { return func(c *Client) { c.http = h } }
+func WithHTTPClient(h *http.Client) ClientOption {
+	return func(c *Client) { c.http = h }
+}
 
 // WithRateLimits overrides the local per-minute budgets.
 func WithRateLimits(l RateLimits) ClientOption {
@@ -58,7 +60,9 @@ func WithRateLimits(l RateLimits) ClientOption {
 
 // WithSendRetries sets how often a definitely-not-sent message (429/503)
 // is retried. Ambiguous failures are never retried.
-func WithSendRetries(n int) ClientOption { return func(c *Client) { c.sendRetries = n } }
+func WithSendRetries(n int) ClientOption {
+	return func(c *Client) { c.sendRetries = n }
+}
 
 // WithMediaHosts adds hosts that may receive the API key when downloading
 // media. Media URLs on any other host are refused.
@@ -77,7 +81,13 @@ func NewClient(apiKey string, opts ...ClientOption) (*Client, error) {
 		apiKey:      apiKey,
 		http:        &http.Client{},
 		sendRetries: 3,
-		mediaHosts:  []string{"whatsapp.com", "whatsapp.net", "fbsbx.com", "facebook.com", "fbcdn.net"},
+		mediaHosts: []string{
+			"whatsapp.com",
+			"whatsapp.net",
+			"fbsbx.com",
+			"facebook.com",
+			"fbcdn.net",
+		},
 	}
 	WithRateLimits(DefaultRateLimits)(c)
 	for _, o := range opts {
@@ -106,10 +116,16 @@ type callOpts struct {
 	reqURL string
 }
 
-func (c *Client) do(ctx context.Context, req *http.Request, o callOpts) (*http.Response, error) {
+func (c *Client) do(
+	ctx context.Context,
+	req *http.Request,
+	o callOpts,
+) (*http.Response, error) {
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	var wrote atomic.Bool
-	trace := &httptrace.ClientTrace{WroteRequest: func(httptrace.WroteRequestInfo) { wrote.Store(true) }}
+	trace := &httptrace.ClientTrace{
+		WroteRequest: func(httptrace.WroteRequestInfo) { wrote.Store(true) },
+	}
 	req = req.WithContext(httptrace.WithClientTrace(ctx, trace))
 
 	resp, err := c.http.Do(req)
@@ -160,12 +176,21 @@ func decodeAPIError(resp *http.Response, op string) *APIError {
 	return e
 }
 
-func (c *Client) postJSON(ctx context.Context, path string, body any, o callOpts) (*http.Response, error) {
+func (c *Client) postJSON(
+	ctx context.Context,
+	path string,
+	body any,
+	o callOpts,
+) (*http.Response, error) {
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequest(http.MethodPost, c.baseURL+path, bytes.NewReader(buf))
+	req, err := http.NewRequest(
+		http.MethodPost,
+		c.baseURL+path,
+		bytes.NewReader(buf),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +204,11 @@ func (c *Client) postJSON(ctx context.Context, path string, body any, o callOpts
 // (skips backlog); offset 0 replays what Meta retained (up to 30 days).
 // After the first non-empty page always pass NextOffset back, including
 // across empty polls, or a message arriving between two polls can be skipped.
-func (c *Client) GetUpdates(ctx context.Context, offset *int64, limit, timeoutSec int) (*Updates, error) {
+func (c *Client) GetUpdates(
+	ctx context.Context,
+	offset *int64,
+	limit, timeoutSec int,
+) (*Updates, error) {
 	if timeoutSec < 0 {
 		timeoutSec = 0
 	}
@@ -189,16 +218,26 @@ func (c *Client) GetUpdates(ctx context.Context, offset *int64, limit, timeoutSe
 	if limit <= 0 || limit > MaxPollLimit {
 		limit = 50
 	}
-	q := url.Values{"limit": {strconv.Itoa(limit)}, "timeout": {strconv.Itoa(timeoutSec)}}
+	q := url.Values{
+		"limit":   {strconv.Itoa(limit)},
+		"timeout": {strconv.Itoa(timeoutSec)},
+	}
 	if offset != nil {
 		q.Set("offset", strconv.FormatInt(*offset, 10))
 	}
 	if err := c.pollLimit.Wait(ctx); err != nil {
 		return nil, err
 	}
-	pctx, cancel := context.WithTimeout(ctx, time.Duration(timeoutSec+15)*time.Second)
+	pctx, cancel := context.WithTimeout(
+		ctx,
+		time.Duration(timeoutSec+15)*time.Second,
+	)
 	defer cancel()
-	req, err := http.NewRequest(http.MethodGet, c.baseURL+"/updates?"+q.Encode(), nil)
+	req, err := http.NewRequest(
+		http.MethodGet,
+		c.baseURL+"/updates?"+q.Encode(),
+		nil,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +275,10 @@ func (c *Client) GetUpdates(ctx context.Context, offset *int64, limit, timeoutSe
 // SendMessage posts one message and returns its wamid. 429 and 503 are
 // retried (the message was certainly not sent); a 500 or a connection
 // lost after writing returns *AmbiguousError and is not retried.
-func (c *Client) SendMessage(ctx context.Context, m *OutboundMessage) (string, error) {
+func (c *Client) SendMessage(
+	ctx context.Context,
+	m *OutboundMessage,
+) (string, error) {
 	if err := validateOutbound(m); err != nil {
 		return "", err
 	}
@@ -245,7 +287,12 @@ func (c *Client) SendMessage(ctx context.Context, m *OutboundMessage) (string, e
 		if err := c.msgLimit.Wait(ctx); err != nil {
 			return "", err
 		}
-		resp, err := c.postJSON(ctx, "/messages", m, callOpts{op: "send", write: true})
+		resp, err := c.postJSON(
+			ctx,
+			"/messages",
+			m,
+			callOpts{op: "send", write: true},
+		)
 		if err == nil {
 			defer resp.Body.Close()
 			var out struct {
@@ -253,8 +300,12 @@ func (c *Client) SendMessage(ctx context.Context, m *OutboundMessage) (string, e
 					ID string `json:"id"`
 				} `json:"messages"`
 			}
-			if derr := json.NewDecoder(resp.Body).Decode(&out); derr != nil || len(out.Messages) == 0 || out.Messages[0].ID == "" {
-				return "", errors.New("waagent: send: 2xx without messages[0].id")
+			derr := json.NewDecoder(resp.Body).Decode(&out)
+			if derr != nil || len(out.Messages) == 0 ||
+				out.Messages[0].ID == "" {
+				return "", errors.New(
+					"waagent: send: 2xx without messages[0].id",
+				)
 			}
 			return out.Messages[0].ID, nil
 		}
@@ -292,17 +343,27 @@ func validateOutbound(m *OutboundMessage) error {
 			return errors.New("waagent: send: empty text")
 		}
 		if runeLen(m.Text.Body) > MaxTextRunes {
-			return fmt.Errorf("waagent: send: text over %d characters", MaxTextRunes)
+			return fmt.Errorf(
+				"waagent: send: text over %d characters",
+				MaxTextRunes,
+			)
 		}
 	case TypeImage, TypeVideo, TypeDocument, TypeAudio, TypeSticker:
 		if m.Media == nil || m.Media.ID == "" {
 			return errors.New("waagent: send: media message without media id")
 		}
-		if (m.Type == TypeAudio || m.Type == TypeSticker) && m.Media.Caption != "" {
-			return fmt.Errorf("waagent: send: %s messages cannot carry a caption", m.Type)
+		if (m.Type == TypeAudio || m.Type == TypeSticker) &&
+			m.Media.Caption != "" {
+			return fmt.Errorf(
+				"waagent: send: %s messages cannot carry a caption",
+				m.Type,
+			)
 		}
 		if runeLen(m.Media.Caption) > MaxCaptionRunes {
-			return fmt.Errorf("waagent: send: caption over %d characters", MaxCaptionRunes)
+			return fmt.Errorf(
+				"waagent: send: caption over %d characters",
+				MaxCaptionRunes,
+			)
 		}
 	default:
 		return fmt.Errorf("waagent: send: unsupported outbound type %q", m.Type)
@@ -311,15 +372,37 @@ func validateOutbound(m *OutboundMessage) error {
 }
 
 // SendText sends text, quoting replyTo when it is not empty.
-func (c *Client) SendText(ctx context.Context, to, body, replyTo string) (string, error) {
-	return c.SendMessage(ctx, &OutboundMessage{To: to, Type: TypeText, Text: &TextContent{Body: body}, ReplyTo: replyTo})
+func (c *Client) SendText(
+	ctx context.Context,
+	to, body, replyTo string,
+) (string, error) {
+	return c.SendMessage(
+		ctx,
+		&OutboundMessage{
+			To:      to,
+			Type:    TypeText,
+			Text:    &TextContent{Body: body},
+			ReplyTo: replyTo,
+		},
+	)
 }
 
 // SendMedia sends an uploaded media id as the given type.
-func (c *Client) SendMedia(ctx context.Context, to string, t MessageType, mediaID, caption, filename, replyTo string) (string, error) {
+func (c *Client) SendMedia(
+	ctx context.Context,
+	to string,
+	t MessageType,
+	mediaID, caption, filename, replyTo string,
+) (string, error) {
 	return c.SendMessage(ctx, &OutboundMessage{
-		To: to, Type: t, ReplyTo: replyTo,
-		Media: &OutboundMedia{ID: mediaID, Caption: caption, Filename: filename},
+		To:      to,
+		Type:    t,
+		ReplyTo: replyTo,
+		Media: &OutboundMedia{
+			ID:       mediaID,
+			Caption:  caption,
+			Filename: filename,
+		},
 	})
 }
 
@@ -329,8 +412,16 @@ func (c *Client) SendMedia(ctx context.Context, to string, t MessageType, mediaI
 // (shown for about 25 seconds or until the next message). Meta accepts
 // this only for the creator's own messages (403/131005 otherwise), which
 // makes it a cheap way to verify the sender.
-func (c *Client) MarkRead(ctx context.Context, messageID string, typing bool) error {
-	body := map[string]any{"messaging_product": messagingProduct, "status": "read", "message_id": messageID}
+func (c *Client) MarkRead(
+	ctx context.Context,
+	messageID string,
+	typing bool,
+) error {
+	body := map[string]any{
+		"messaging_product": messagingProduct,
+		"status":            "read",
+		"message_id":        messageID,
+	}
 	if typing {
 		body["typing_indicator"] = map[string]string{"type": "text"}
 	}
@@ -339,7 +430,12 @@ func (c *Client) MarkRead(ctx context.Context, messageID string, typing bool) er
 		if err := c.statusLimit.Wait(ctx); err != nil {
 			return err
 		}
-		resp, err := c.postJSON(ctx, "/statuses", body, callOpts{op: "statuses"})
+		resp, err := c.postJSON(
+			ctx,
+			"/statuses",
+			body,
+			callOpts{op: "statuses"},
+		)
 		if err == nil {
 			defer resp.Body.Close()
 			var out struct {
@@ -381,7 +477,11 @@ func (c *Client) TryTyping(ctx context.Context, messageID string) {
 // -------------------------------------------------------------------- media
 
 // UploadMedia uploads bytes and returns a media id for SendMedia.
-func (c *Client) UploadMedia(ctx context.Context, r io.Reader, filename, mimeType string) (string, error) {
+func (c *Client) UploadMedia(
+	ctx context.Context,
+	r io.Reader,
+	filename, mimeType string,
+) (string, error) {
 	if mimeType == "" {
 		mimeType = "application/octet-stream"
 	}
@@ -390,7 +490,13 @@ func (c *Client) UploadMedia(ctx context.Context, r io.Reader, filename, mimeTyp
 	_ = w.WriteField("messaging_product", messagingProduct)
 	_ = w.WriteField("type", mimeType)
 	h := make(textproto.MIMEHeader)
-	h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="file"; filename=%q`, sanitizeFilename(filename)))
+	h.Set(
+		"Content-Disposition",
+		fmt.Sprintf(
+			`form-data; name="file"; filename=%q`,
+			sanitizeFilename(filename),
+		),
+	)
 	h.Set("Content-Type", mimeType)
 	part, err := w.CreatePart(h)
 	if err != nil {
@@ -405,7 +511,11 @@ func (c *Client) UploadMedia(ctx context.Context, r io.Reader, filename, mimeTyp
 	payload := buf.Bytes()
 	var lastErr error
 	for attempt := 0; attempt < 3; attempt++ {
-		req, err := http.NewRequest(http.MethodPost, c.baseURL+"/media", bytes.NewReader(payload))
+		req, err := http.NewRequest(
+			http.MethodPost,
+			c.baseURL+"/media",
+			bytes.NewReader(payload),
+		)
 		if err != nil {
 			return "", err
 		}
@@ -424,7 +534,8 @@ func (c *Client) UploadMedia(ctx context.Context, r io.Reader, filename, mimeTyp
 		lastErr = err
 		e := apiErr(err)
 		if e == nil || !(e.HTTPStatus == 429 || e.HTTPStatus >= 500) {
-			return "", err // an orphaned upload is harmless, so 5xx retries are fine
+			// An orphaned upload is harmless, so 5xx retries are fine.
+			return "", err
 		}
 		if err := sleepCtx(ctx, backoff(attempt)); err != nil {
 			return "", err
@@ -434,8 +545,15 @@ func (c *Client) UploadMedia(ctx context.Context, r io.Reader, filename, mimeTyp
 }
 
 // GetMediaInfo returns the download URL and metadata of a media id.
-func (c *Client) GetMediaInfo(ctx context.Context, mediaID string) (*MediaInfo, error) {
-	req, err := http.NewRequest(http.MethodGet, c.baseURL+"/media/"+url.PathEscape(mediaID), nil)
+func (c *Client) GetMediaInfo(
+	ctx context.Context,
+	mediaID string,
+) (*MediaInfo, error) {
+	req, err := http.NewRequest(
+		http.MethodGet,
+		c.baseURL+"/media/"+url.PathEscape(mediaID),
+		nil,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -445,7 +563,8 @@ func (c *Client) GetMediaInfo(ctx context.Context, mediaID string) (*MediaInfo, 
 	}
 	defer resp.Body.Close()
 	var info MediaInfo
-	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil || info.URL == "" {
+	err = json.NewDecoder(resp.Body).Decode(&info)
+	if err != nil || info.URL == "" {
 		return nil, errors.New("waagent: media: info without url")
 	}
 	if info.ID == "" {
@@ -455,11 +574,17 @@ func (c *Client) GetMediaInfo(ctx context.Context, mediaID string) (*MediaInfo, 
 }
 
 // ErrMediaTooLarge is returned when a download exceeds maxBytes.
-var ErrMediaTooLarge = errors.New("waagent: media larger than the configured limit")
+var ErrMediaTooLarge = errors.New(
+	"waagent: media larger than the configured limit",
+)
 
 // DownloadMedia fetches a media id's bytes, refusing files above maxBytes
 // (0 = MaxMediaBytes) and URLs outside the trusted media hosts.
-func (c *Client) DownloadMedia(ctx context.Context, mediaID string, maxBytes int64) ([]byte, *MediaInfo, error) {
+func (c *Client) DownloadMedia(
+	ctx context.Context,
+	mediaID string,
+	maxBytes int64,
+) ([]byte, *MediaInfo, error) {
 	if maxBytes <= 0 {
 		maxBytes = MaxMediaBytes
 	}
@@ -471,8 +596,13 @@ func (c *Client) DownloadMedia(ctx context.Context, mediaID string, maxBytes int
 		return nil, info, ErrMediaTooLarge
 	}
 	u, err := url.Parse(info.URL)
-	if err != nil || (u.Scheme != "https" && !c.isTrustedHost(u.Hostname(), true)) || !c.isTrustedHost(u.Hostname(), false) {
-		return nil, info, fmt.Errorf("waagent: media: refusing download from untrusted URL host %q", u.Hostname())
+	if err != nil ||
+		(u.Scheme != "https" && !c.isTrustedHost(u.Hostname(), true)) ||
+		!c.isTrustedHost(u.Hostname(), false) {
+		return nil, info, fmt.Errorf(
+			"waagent: media: refusing download from untrusted URL host %q",
+			u.Hostname(),
+		)
 	}
 	req, err := http.NewRequest(http.MethodGet, info.URL, nil)
 	if err != nil {
@@ -502,9 +632,13 @@ func (c *Client) DownloadMedia(ctx context.Context, mediaID string, maxBytes int
 	return data, info, nil
 }
 
-// DeleteMedia removes media from Meta's servers (uploads, or media sent to you).
+// DeleteMedia removes media (uploaded, or sent to you) from Meta's servers.
 func (c *Client) DeleteMedia(ctx context.Context, mediaID string) error {
-	req, err := http.NewRequest(http.MethodDelete, c.baseURL+"/media/"+url.PathEscape(mediaID), nil)
+	req, err := http.NewRequest(
+		http.MethodDelete,
+		c.baseURL+"/media/"+url.PathEscape(mediaID),
+		nil,
+	)
 	if err != nil {
 		return err
 	}
@@ -522,7 +656,8 @@ func (c *Client) isTrustedHost(host string, localOnly bool) bool {
 	host = strings.ToLower(host)
 	if localOnly {
 		u, err := url.Parse(c.baseURL)
-		return err == nil && strings.EqualFold(u.Hostname(), host) && u.Scheme == "http"
+		return err == nil && strings.EqualFold(u.Hostname(), host) &&
+			u.Scheme == "http"
 	}
 	for _, h := range c.mediaHosts {
 		h = strings.ToLower(h)

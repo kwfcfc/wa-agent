@@ -44,7 +44,11 @@ func (c *chat) parseCommand(m InboundMessage) (cmd, arg string, ok bool) {
 	return cmd, strings.TrimSpace(rest), ok
 }
 
-func (c *chat) runCommand(ctx context.Context, m InboundMessage, cmd, arg string) {
+func (c *chat) runCommand(
+	ctx context.Context,
+	m InboundMessage,
+	cmd, arg string,
+) {
 	text, err := c.command(ctx, m, cmd, arg)
 	if err != nil {
 		c.log.Error("command failed", "cmd", cmd, "err", err)
@@ -55,14 +59,20 @@ func (c *chat) runCommand(ctx context.Context, m InboundMessage, cmd, arg string
 	}
 }
 
-func (c *chat) command(ctx context.Context, m InboundMessage, cmd, arg string) (string, error) {
+func (c *chat) command(
+	ctx context.Context,
+	m InboundMessage,
+	cmd, arg string,
+) (string, error) {
 	t := c.b.texts
 	store := c.b.store
 	sessions, active, err := store.Sessions(ctx, c.id)
 	if err != nil {
 		return "", err
 	}
-	label := func(s Session) string { return fmt.Sprintf("#%d %s", s.Seq, s.Name) }
+	label := func(s Session) string {
+		return fmt.Sprintf("#%d %s", s.Seq, s.Name)
+	}
 	find := func(q string) (Session, bool) {
 		q = strings.TrimPrefix(strings.TrimSpace(q), "#")
 		if n, err := strconv.Atoi(q); err == nil {
@@ -115,7 +125,16 @@ func (c *chat) command(ctx context.Context, m InboundMessage, cmd, arg string) (
 			if s.ID == active {
 				mark = "▶"
 			}
-			lines = append(lines, fmt.Sprintf(t.ListLine, mark, s.Seq, s.Name, s.LastActive.Local().Format("01-02 15:04")))
+			lines = append(
+				lines,
+				fmt.Sprintf(
+					t.ListLine,
+					mark,
+					s.Seq,
+					s.Name,
+					s.LastActive.Local().Format("01-02 15:04"),
+				),
+			)
 		}
 		return strings.Join(lines, "\n"), nil
 
@@ -182,12 +201,14 @@ func (c *chat) command(ctx context.Context, m InboundMessage, cmd, arg string) (
 			var next *Session
 			for i := range sessions {
 				s := &sessions[i]
-				if s.ID != target.ID && (next == nil || s.LastActive.After(next.LastActive)) {
+				if s.ID != target.ID &&
+					(next == nil || s.LastActive.After(next.LastActive)) {
 					next = s
 				}
 			}
 			if next != nil {
-				if err := store.SetActiveSession(ctx, c.id, next.ID); err != nil {
+				err := store.SetActiveSession(ctx, c.id, next.ID)
+				if err != nil {
 					return "", err
 				}
 				msg += "\n" + fmt.Sprintf(t.Switched, label(*next))

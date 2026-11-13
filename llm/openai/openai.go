@@ -31,10 +31,10 @@ type Config struct {
 	Vision bool
 	// MaxHistory caps stored messages per session (default 40).
 	MaxHistory int
-	// MaxDocumentChars caps text inlined from text-like documents (default 20000).
+	// MaxDocumentChars caps inlined document text (default 20000).
 	MaxDocumentChars int
 	HTTPClient       *http.Client
-	// ExtraBody is merged into every request (temperature, reasoning options, ...).
+	// ExtraBody is merged into every request (temperature, ...).
 	ExtraBody map[string]any
 	// EndMarker lets the model end the conversation itself: when its answer
 	// contains this marker (for example "[[END]]"), the marker is removed and
@@ -76,11 +76,18 @@ func key(chatID, sessionID string) string { return chatID + "/" + sessionID }
 
 // Capabilities: images only with Vision; documents are read when text-like.
 func (a *Adapter) Capabilities() waagent.Capabilities {
-	return waagent.Capabilities{Image: a.cfg.Vision, Sticker: a.cfg.Vision, Document: true}
+	return waagent.Capabilities{
+		Image:    a.cfg.Vision,
+		Sticker:  a.cfg.Vision,
+		Document: true,
+	}
 }
 
 // ResetSession forgets a session's history.
-func (a *Adapter) ResetSession(_ context.Context, chatID, sessionID string) error {
+func (a *Adapter) ResetSession(
+	_ context.Context,
+	chatID, sessionID string,
+) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.history, key(chatID, sessionID))
@@ -88,7 +95,10 @@ func (a *Adapter) ResetSession(_ context.Context, chatID, sessionID string) erro
 }
 
 // Reply sends the session history plus this turn and stores the exchange.
-func (a *Adapter) Reply(ctx context.Context, turn *waagent.Turn) (*waagent.Reply, error) {
+func (a *Adapter) Reply(
+	ctx context.Context,
+	turn *waagent.Turn,
+) (*waagent.Reply, error) {
 	k := key(turn.ChatID, turn.SessionID)
 	content, stored := a.userContent(turn)
 	if turn.FirstTurn { // a fresh context never inherits history
@@ -103,7 +113,10 @@ func (a *Adapter) Reply(ctx context.Context, turn *waagent.Turn) (*waagent.Reply
 
 	var msgs []message
 	if a.cfg.SystemPrompt != "" {
-		msgs = append(msgs, message{Role: "system", Content: a.cfg.SystemPrompt})
+		msgs = append(
+			msgs,
+			message{Role: "system", Content: a.cfg.SystemPrompt},
+		)
 	}
 	msgs = append(msgs, past...)
 	msgs = append(msgs, message{Role: "user", Content: content})
@@ -115,11 +128,17 @@ func (a *Adapter) Reply(ctx context.Context, turn *waagent.Turn) (*waagent.Reply
 	end := false
 	if a.cfg.EndMarker != "" && strings.Contains(answer, a.cfg.EndMarker) {
 		end = true
-		answer = strings.TrimSpace(strings.ReplaceAll(answer, a.cfg.EndMarker, ""))
+		answer = strings.TrimSpace(
+			strings.ReplaceAll(answer, a.cfg.EndMarker, ""),
+		)
 	}
 
 	a.mu.Lock()
-	h := append(a.history[k], message{Role: "user", Content: stored}, message{Role: "assistant", Content: answer})
+	h := append(
+		a.history[k],
+		message{Role: "user", Content: stored},
+		message{Role: "assistant", Content: answer},
+	)
 	if n := len(h); n > a.cfg.MaxHistory {
 		h = h[n-a.cfg.MaxHistory:]
 	}
@@ -147,14 +166,27 @@ func (a *Adapter) userContent(t *waagent.Turn) (any, string) {
 	for _, p := range t.Parts {
 		switch p.Kind {
 		case waagent.PartText:
-			parts = append(parts, map[string]any{"type": "text", "text": p.Text})
+			parts = append(
+				parts,
+				map[string]any{"type": "text", "text": p.Text},
+			)
 			stored = append(stored, p.Text)
 		case waagent.PartImage, waagent.PartSticker:
-			url := "data:" + p.MIMEType + ";base64," + base64.StdEncoding.EncodeToString(p.Data)
-			parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]any{"url": url}})
+			enc := base64.StdEncoding.EncodeToString(p.Data)
+			url := "data:" + p.MIMEType + ";base64," + enc
+			parts = append(
+				parts,
+				map[string]any{
+					"type":      "image_url",
+					"image_url": map[string]any{"url": url},
+				},
+			)
 			stored = append(stored, "[图片]")
 			if p.Text != "" {
-				parts = append(parts, map[string]any{"type": "text", "text": p.Text})
+				parts = append(
+					parts,
+					map[string]any{"type": "text", "text": p.Text},
+				)
 				stored = append(stored, p.Text)
 			}
 		case waagent.PartDocument:
@@ -162,7 +194,11 @@ func (a *Adapter) userContent(t *waagent.Turn) (any, string) {
 			parts = append(parts, map[string]any{"type": "text", "text": s})
 			stored = append(stored, s)
 		default:
-			s := fmt.Sprintf("[用户发送了 %s 附件，无法读取] %s", p.Kind, p.Text)
+			s := fmt.Sprintf(
+				"[用户发送了 %s 附件，无法读取] %s",
+				p.Kind,
+				p.Text,
+			)
 			parts = append(parts, map[string]any{"type": "text", "text": s})
 			stored = append(stored, s)
 		}
@@ -182,7 +218,12 @@ func (a *Adapter) documentText(p waagent.Part) string {
 		name = "未命名文件"
 	}
 	if !isTextLike(p.MIMEType, name) || !utf8.Valid(p.Data) {
-		return fmt.Sprintf("[用户发送了文件 %s（%s），当前无法读取内容] %s", name, p.MIMEType, p.Text)
+		return fmt.Sprintf(
+			"[用户发送了文件 %s（%s），当前无法读取内容] %s",
+			name,
+			p.MIMEType,
+			p.Text,
+		)
 	}
 	body := string(p.Data)
 	if r := []rune(body); len(r) > a.cfg.MaxDocumentChars {
@@ -200,13 +241,18 @@ func isTextLike(mt, name string) bool {
 	if strings.HasPrefix(mt, "text/") {
 		return true
 	}
-	for _, s := range []string{"json", "xml", "yaml", "csv", "javascript", "x-sh", "markdown", "toml"} {
+	for _, s := range []string{
+		"json", "xml", "yaml", "csv", "javascript", "x-sh", "markdown", "toml",
+	} {
 		if strings.Contains(mt, s) {
 			return true
 		}
 	}
 	lower := strings.ToLower(name)
-	for _, ext := range []string{".txt", ".md", ".csv", ".json", ".log", ".go", ".py", ".js", ".ts", ".yaml", ".yml", ".toml", ".sql", ".sh"} {
+	for _, ext := range []string{
+		".txt", ".md", ".csv", ".json", ".log", ".go", ".py", ".js", ".ts",
+		".yaml", ".yml", ".toml", ".sql", ".sh",
+	} {
 		if strings.HasSuffix(lower, ext) {
 			return true
 		}
@@ -214,7 +260,10 @@ func isTextLike(mt, name string) bool {
 	return false
 }
 
-func (a *Adapter) complete(ctx context.Context, msgs []message) (string, error) {
+func (a *Adapter) complete(
+	ctx context.Context,
+	msgs []message,
+) (string, error) {
 	body := map[string]any{}
 	for k, v := range a.cfg.ExtraBody {
 		body[k] = v
@@ -225,7 +274,12 @@ func (a *Adapter) complete(ctx context.Context, msgs []message) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.cfg.BaseURL+"/chat/completions", bytes.NewReader(buf))
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		a.cfg.BaseURL+"/chat/completions",
+		bytes.NewReader(buf),
+	)
 	if err != nil {
 		return "", err
 	}
@@ -243,7 +297,11 @@ func (a *Adapter) complete(ctx context.Context, msgs []message) (string, error) 
 		return "", err
 	}
 	if resp.StatusCode >= 400 {
-		return "", fmt.Errorf("openai: HTTP %d: %s", resp.StatusCode, truncate(string(data), 300))
+		return "", fmt.Errorf(
+			"openai: HTTP %d: %s",
+			resp.StatusCode,
+			truncate(string(data), 300),
+		)
 	}
 	var out struct {
 		Choices []struct {
@@ -255,7 +313,8 @@ func (a *Adapter) complete(ctx context.Context, msgs []message) (string, error) 
 	if err := json.Unmarshal(data, &out); err != nil {
 		return "", fmt.Errorf("openai: bad response: %w", err)
 	}
-	if len(out.Choices) == 0 || strings.TrimSpace(out.Choices[0].Message.Content) == "" {
+	if len(out.Choices) == 0 ||
+		strings.TrimSpace(out.Choices[0].Message.Content) == "" {
 		return "", errors.New("openai: empty completion")
 	}
 	return out.Choices[0].Message.Content, nil

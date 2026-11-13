@@ -1,42 +1,42 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-// Command waagent is the deployable bridge: one container, one or more
-// WhatsApp agent chats, any OpenAI-compatible model.
+// Command waagent is the deployable bridge: one or more WhatsApp agent
+// chats, each driven by an ACP agent or an OpenAI-compatible model.
 //
-// Single chat, configured only by environment:
+// Single chat, configured by environment:
 //
-//	WA_API_KEY         agent API key (WhatsApp → Settings → Agents → Chat info)
-//	LLM_BASE_URL       default https://api.openai.com/v1
-//	LLM_API_KEY
-//	LLM_MODEL          default gpt-4o-mini
-//	LLM_VISION=1       model accepts images
-//	LLM_SYSTEM_PROMPT
-//	LLM_END_MARKER     e.g. [[END]]: the model ends the conversation by writing it
+//	WA_API_KEY          agent API key (Settings → Agents → Chat info)
 //
-// Or drive an ACP agent (dsh, claude-agent-acp, pi-acp, ...) instead of a model:
+// An ACP agent (dsh, claude-agent-acp, pi-acp, ...):
 //
-//	AGENT_CMD          e.g. "dsh --profile acp"; replaces the LLM_* settings.
-//	                   Quote arguments with spaces: --patch '/my dir/x.yml'
-//	AGENT_ENV          variables the agent may inherit, e.g. "DEEPSEEK_API_KEY DSH_*";
-//	                   besides these it gets only PATH, HOME, locale, TZ, CA and
-//	                   proxy settings (acp.BaseEnv), never WA_API_KEY
-//	AGENT_CWD          workspace of the agent's sessions, default /data/workspace
-//	AGENT_STATE        agent session mapping, default agent-sessions.json next to WA_STATE
-//	AGENT_ALLOW_TOOLS=1  approve the agent's permission requests (only in a sandbox)
-//	AGENT_INSTRUCTIONS   prepended to every new agent session (default: a WhatsApp brevity note)
-//	WA_REPLY_TIMEOUT   longest turn, default 5m (30m with AGENT_CMD)
+//	AGENT_CMD           e.g. "dsh --profile acp"; quote arguments with
+//	                    spaces. Set, it replaces the LLM_* settings.
+//	AGENT_ENV           variables the agent inherits beyond acp.BaseEnv,
+//	                    e.g. "DEEPSEEK_API_KEY DSH_*"; never WA_API_KEY
+//	AGENT_CWD           session workspace, default /data/workspace
+//	AGENT_STATE         session mapping, default next to WA_STATE
+//	AGENT_ALLOW_TOOLS=1 approve permission requests (sandboxes only)
+//	AGENT_INSTRUCTIONS  prepended to each new session's first prompt
+//	WA_REPLY_TIMEOUT    longest turn, default 5m (30m with AGENT_CMD)
+//
+// Or an OpenAI-compatible model:
+//
+//	LLM_BASE_URL        default https://api.openai.com/v1
+//	LLM_API_KEY, LLM_MODEL (default gpt-4o-mini), LLM_SYSTEM_PROMPT
+//	LLM_VISION=1        the model accepts images
+//	LLM_END_MARKER      e.g. [[END]]: written by the model to end the chat
 //
 // Several chats: WA_CONFIG=/config/chats.json (see examples/multichat).
 //
 // Common:
 //
-//	WA_STATE   state file, default /data/state.json (mount a volume)
-//	WA_IDLE_TIMEOUT  e.g. 6h: a message after this long starts a fresh context
-//	WA_BASE_URL  override https://api.whatsapp.com/agent/v1 (proxy, tests)
-//	WA_LISTEN  e.g. :8088 enables GET /healthz and POST /notify?chat=<name>
-//	WA_NOTIFY_TOKEN  if set, /notify requires "Authorization: Bearer <token>"
-//	LOG_LEVEL  debug|info|warn|error, LOG_FORMAT text|json (default json)
-//	TZ         time zone for /list timestamps
+//	WA_STATE            state file, default /data/state.json
+//	WA_IDLE_TIMEOUT     e.g. 6h: a later message starts a fresh context
+//	WA_BASE_URL         override https://api.whatsapp.com/agent/v1
+//	WA_LISTEN           e.g. :8088: GET /healthz, POST /notify?chat=<name>
+//	WA_NOTIFY_TOKEN     /notify requires "Authorization: Bearer <token>"
+//	LOG_LEVEL           debug|info|warn|error; LOG_FORMAT text|json
+//	TZ                  time zone for /list timestamps
 package main
 
 import (
@@ -55,7 +55,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	_ "time/tzdata" // TZ works in a scratch image
+	_ "time/tzdata" // embedded zone database: TZ works without system zoneinfo
 
 	"github.com/example/waagent"
 	"github.com/example/waagent/llm/acp"
@@ -121,7 +121,7 @@ func run(log *slog.Logger) error {
 	}
 	replyTimeout := 5 * time.Minute
 	if os.Getenv("AGENT_CMD") != "" {
-		replyTimeout = 30 * time.Minute // agents run tools; a turn can take a while
+		replyTimeout = 30 * time.Minute // agents run tools; turns are slow
 	}
 	if v := os.Getenv("WA_REPLY_TIMEOUT"); v != "" {
 		if replyTimeout, err = time.ParseDuration(v); err != nil {
@@ -140,19 +140,31 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
 	defer stop()
 
 	if addr := os.Getenv("WA_LISTEN"); addr != "" {
-		srv := &http.Server{Addr: addr, Handler: handler(bridge), ReadHeaderTimeout: 10 * time.Second}
+		srv := &http.Server{
+			Addr:              addr,
+			Handler:           handler(bridge),
+			ReadHeaderTimeout: 10 * time.Second,
+		}
 		go func() {
 			<-ctx.Done()
-			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			sctx, cancel := context.WithTimeout(
+				context.Background(),
+				5*time.Second,
+			)
 			defer cancel()
 			_ = srv.Shutdown(sctx)
 		}()
 		go func() {
-			if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			if err := srv.ListenAndServe(); err != nil &&
+				!errors.Is(err, http.ErrServerClosed) {
 				log.Error("http endpoint", "err", err)
 			}
 		}()
@@ -171,7 +183,9 @@ func loadChats(log *slog.Logger) ([]waagent.ChatConfig, func(), error) {
 
 	key := os.Getenv("WA_API_KEY")
 	if key == "" {
-		return nil, noop, errors.New("set WA_API_KEY (single chat) or WA_CONFIG (several chats)")
+		return nil, noop, errors.New(
+			"set WA_API_KEY (single chat) or WA_CONFIG (several chats)",
+		)
 	}
 	chat := waagent.ChatConfig{
 		ID:     os.Getenv("WA_CHAT_ID"),
@@ -197,11 +211,13 @@ func loadChats(log *slog.Logger) ([]waagent.ChatConfig, func(), error) {
 	return []waagent.ChatConfig{chat}, noop, nil
 }
 
-const defaultAgentInstructions = "你正在通过 WhatsApp 和用户对话，对方在手机上阅读。" +
+const defaultAgentInstructions = "你正在通过 WhatsApp " +
+	"和用户对话，对方在手机上阅读。" +
 	"回复要简短，先给结论；不要贴大段代码、日志或文件内容，需要时先给摘要。" +
 	"这条对话不是端到端加密的，不要在回复里写出密码、密钥等敏感信息。"
 
-// newAgent starts nothing yet: the ACP agent process is spawned on the first message.
+// newAgent starts nothing yet: the agent process spawns on the first
+// message.
 func newAgent(cmdline string, log *slog.Logger) (*acp.Adapter, error) {
 	cwd := env("AGENT_CWD", "/data/workspace")
 	if err := os.MkdirAll(cwd, 0o700); err != nil {
@@ -209,7 +225,10 @@ func newAgent(cmdline string, log *slog.Logger) (*acp.Adapter, error) {
 	}
 	state := os.Getenv("AGENT_STATE")
 	if state == "" {
-		state = filepath.Join(filepath.Dir(env("WA_STATE", "/data/state.json")), "agent-sessions.json")
+		state = filepath.Join(
+			filepath.Dir(env("WA_STATE", "/data/state.json")),
+			"agent-sessions.json",
+		)
 	}
 	command, err := splitCommand(cmdline)
 	if err != nil {
@@ -293,7 +312,11 @@ func loadFileChats(path string) ([]waagent.ChatConfig, error) {
 		}
 		key := os.Getenv(c.KeyEnv)
 		if key == "" {
-			return nil, fmt.Errorf("chat %q: environment variable %s is empty", c.Name, c.KeyEnv)
+			return nil, fmt.Errorf(
+				"chat %q: environment variable %s is empty",
+				c.Name,
+				c.KeyEnv,
+			)
 		}
 		out = append(out, waagent.ChatConfig{
 			ID: c.ID, Name: c.Name, APIKey: key,
@@ -313,28 +336,41 @@ func loadFileChats(path string) ([]waagent.ChatConfig, error) {
 func handler(b *waagent.Bridge) http.Handler {
 	token := os.Getenv("WA_NOTIFY_TOKEN")
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "ok\n")
-	})
-	mux.HandleFunc("POST /notify", func(w http.ResponseWriter, r *http.Request) {
-		if token != "" {
-			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-			if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
-				http.Error(w, "unauthorized", http.StatusUnauthorized)
+	mux.HandleFunc(
+		"GET /healthz",
+		func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, "ok\n")
+		},
+	)
+	mux.HandleFunc(
+		"POST /notify",
+		func(w http.ResponseWriter, r *http.Request) {
+			if token != "" {
+				got := strings.TrimPrefix(
+					r.Header.Get("Authorization"),
+					"Bearer ",
+				)
+				if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+			}
+			body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+			if strings.TrimSpace(string(body)) == "" {
+				http.Error(w, "empty message", http.StatusBadRequest)
 				return
 			}
-		}
-		body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
-		if strings.TrimSpace(string(body)) == "" {
-			http.Error(w, "empty message", http.StatusBadRequest)
-			return
-		}
-		if err := b.Send(r.Context(), r.URL.Query().Get("chat"), waagent.TextReply(string(body))); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
+			if err := b.Send(
+				r.Context(),
+				r.URL.Query().Get("chat"),
+				waagent.TextReply(string(body)),
+			); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		},
+	)
 	return mux
 }
 

@@ -13,8 +13,10 @@ import (
 var BaseEnv = []string{
 	"PATH", "HOME", "USER", "LOGNAME", "TMPDIR",
 	"LANG", "LANGUAGE", "LC_*", "TZ",
-	"SSL_CERT_FILE", "SSL_CERT_DIR", "NIX_SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS",
-	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+	"SSL_CERT_FILE", "SSL_CERT_DIR", "NIX_SSL_CERT_FILE",
+	"NODE_EXTRA_CA_CERTS",
+	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+	"http_proxy", "https_proxy", "no_proxy",
 }
 
 // agentEnv builds the agent's environment from parent (os.Environ()):

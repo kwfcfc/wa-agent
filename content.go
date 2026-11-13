@@ -33,7 +33,10 @@ func (c *chat) toParts(ctx context.Context, batch []InboundMessage) []Part {
 		switch {
 		case m.Type == TypeText:
 			if m.Text != nil && m.Text.Body != "" {
-				parts = append(parts, Part{Kind: PartText, Text: m.Text.Body, SourceID: m.ID})
+				parts = append(
+					parts,
+					Part{Kind: PartText, Text: m.Text.Body, SourceID: m.ID},
+				)
 			}
 
 		case m.Type == TypeReaction:
@@ -41,7 +44,8 @@ func (c *chat) toParts(ctx context.Context, batch []InboundMessage) []Part {
 				continue // an empty emoji removes a reaction
 			}
 			snippet := ""
-			if b, ok, _ := c.b.store.LookupMessage(ctx, c.id, m.Reaction.MessageID); ok {
+			mid := m.Reaction.MessageID
+			if b, ok, _ := c.b.store.LookupMessage(ctx, c.id, mid); ok {
 				snippet = b.Snippet
 			}
 			parts = append(parts, Part{Kind: PartText, SourceID: m.ID,
@@ -58,7 +62,11 @@ func (c *chat) toParts(ctx context.Context, batch []InboundMessage) []Part {
 	return parts
 }
 
-func (c *chat) mediaPart(ctx context.Context, m InboundMessage, caps Capabilities) Part {
+func (c *chat) mediaPart(
+	ctx context.Context,
+	m InboundMessage,
+	caps Capabilities,
+) Part {
 	t := c.b.texts
 	md := m.Media()
 	kind := kindOfType[m.Type]
@@ -73,7 +81,11 @@ func (c *chat) mediaPart(ctx context.Context, m InboundMessage, caps Capabilitie
 	if !caps.accepts(kind) {
 		return note(t.MediaNote, name, md.MimeType)
 	}
-	data, info, err := c.client.DownloadMedia(ctx, md.ID, c.b.opts.MaxInboundMediaBytes)
+	data, info, err := c.client.DownloadMedia(
+		ctx,
+		md.ID,
+		c.b.opts.MaxInboundMediaBytes,
+	)
 	if errors.Is(err, ErrMediaTooLarge) {
 		return note(t.MediaTooLarge, name)
 	}
@@ -100,7 +112,13 @@ func (c *chat) mediaPart(ctx context.Context, m InboundMessage, caps Capabilitie
 // deliver sends a reply: text is converted and split, media is uploaded.
 // The first message quotes replyTo; every sent message is bound to the
 // session so a later quoted reply routes back to it.
-func (c *chat) deliver(ctx context.Context, to string, sess Session, reply *Reply, replyTo, notice string) error {
+func (c *chat) deliver(
+	ctx context.Context,
+	to string,
+	sess Session,
+	reply *Reply,
+	replyTo, notice string,
+) error {
 	label := c.label(ctx, sess)
 	if notice != "" {
 		label = strings.TrimSpace(label + "\n" + notice)
@@ -113,7 +131,11 @@ func (c *chat) deliver(ctx context.Context, to string, sess Session, reply *Repl
 		if id == "" {
 			return
 		}
-		b := MessageBinding{MessageID: id, SessionID: sess.ID, Snippet: snippetOf(snippet)}
+		b := MessageBinding{
+			MessageID: id,
+			SessionID: sess.ID,
+			Snippet:   snippetOf(snippet),
+		}
 		if err := c.b.store.BindMessage(ctx, c.id, b); err != nil {
 			c.log.Warn("bind message failed", "err", err)
 		}
@@ -175,7 +197,12 @@ func (c *chat) deliver(ctx context.Context, to string, sess Session, reply *Repl
 			}
 			caption, rest = truncateRunes(caption, MaxCaptionRunes)
 		}
-		mediaID, err := c.client.UploadMedia(ctx, bytes.NewReader(p.Data), filename, mt)
+		mediaID, err := c.client.UploadMedia(
+			ctx,
+			bytes.NewReader(p.Data),
+			filename,
+			mt,
+		)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -184,7 +211,15 @@ func (c *chat) deliver(ctx context.Context, to string, sess Session, reply *Repl
 		if kind == TypeDocument {
 			fn = filename
 		}
-		id, err := c.client.SendMedia(ctx, to, kind, mediaID, caption, fn, quote)
+		id, err := c.client.SendMedia(
+			ctx,
+			to,
+			kind,
+			mediaID,
+			caption,
+			fn,
+			quote,
+		)
 		if err != nil {
 			errs = append(errs, err)
 			if !IsAmbiguous(err) {
@@ -207,14 +242,16 @@ func outboundKind(p Part) (MessageType, string, string) {
 	if mt == "" {
 		mt = http.DetectContentType(p.Data)
 	}
-	if i := strings.IndexByte(mt, ';'); i >= 0 && !strings.HasPrefix(mt, "audio/ogg") {
+	if i := strings.IndexByte(mt, ';'); i >= 0 &&
+		!strings.HasPrefix(mt, "audio/ogg") {
 		mt = strings.TrimSpace(mt[:i])
 	}
 	var kind MessageType
 	switch p.Kind {
 	case PartImage:
 		kind = TypeImage
-		if len(p.Data) > MaxImageBytes || (mt != "image/jpeg" && mt != "image/png") {
+		if len(p.Data) > MaxImageBytes ||
+			(mt != "image/jpeg" && mt != "image/png") {
 			kind = TypeDocument
 		}
 	case PartSticker:

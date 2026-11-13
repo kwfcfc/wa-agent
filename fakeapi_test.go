@@ -43,7 +43,12 @@ type fakeMedia struct {
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
-	f := &fakeAPI{t: t, key: "test-key", creator: "user:15550001111", media: map[string]fakeMedia{}}
+	f := &fakeAPI{
+		t:       t,
+		key:     "test-key",
+		creator: "user:15550001111",
+		media:   map[string]fakeMedia{},
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/updates", f.updates)
 	mux.HandleFunc("/messages", f.messages)
@@ -70,7 +75,11 @@ func writeErr(w http.ResponseWriter, status, code int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{
-		"message": msg, "type": "OAuthException", "code": code, "fbtrace_id": "trace"}})
+		"message":    msg,
+		"type":       "OAuthException",
+		"code":       code,
+		"fbtrace_id": "trace",
+	}})
 }
 
 func (f *fakeAPI) push(msgs ...map[string]any) {
@@ -109,7 +118,11 @@ func (f *fakeAPI) updates(w http.ResponseWriter, r *http.Request) {
 					"field": "messages",
 					"value": map[string]any{
 						"messages": page,
-						"contacts": []any{map[string]any{"profile": map[string]any{"name": "Pusen"}}},
+						"contacts": []any{
+							map[string]any{
+								"profile": map[string]any{"name": "Pusen"},
+							},
+						},
 					},
 				}}}},
 				"next_offset": next,
@@ -138,7 +151,11 @@ func (f *fakeAPI) messages(w http.ResponseWriter, r *http.Request) {
 		st := f.sendStatus[0]
 		f.sendStatus = f.sendStatus[1:]
 		w.Header().Set("Retry-After", "0.01")
-		code := map[int]int{503: CodeNotAccepted, 429: CodeRateLimited, 500: CodeInternal}[st]
+		code := map[int]int{
+			503: CodeNotAccepted,
+			429: CodeRateLimited,
+			500: CodeInternal,
+		}[st]
 		writeErr(w, st, code, "injected")
 		return
 	}
@@ -222,8 +239,13 @@ func (f *fakeAPI) mediaInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	sum := sha256.Sum256(m.data)
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"id": id, "url": f.srv.URL + "/download/" + id, "mime_type": m.mime,
-		"sha256": hex.EncodeToString(sum[:]), "file_size": strconv.Itoa(len(m.data)),
+		"id":        id,
+		"url":       f.srv.URL + "/download/" + id,
+		"mime_type": m.mime,
+		"sha256": hex.EncodeToString(
+			sum[:],
+		),
+		"file_size": strconv.Itoa(len(m.data)),
 	})
 }
 
@@ -257,9 +279,13 @@ var msgSeq int
 
 func textMsg(from, body string) map[string]any {
 	msgSeq++
-	return map[string]any{"id": fmt.Sprintf("wamid.in.%d", msgSeq), "from": from,
-		"timestamp": strconv.FormatInt(time.Now().Unix(), 10), "type": "text",
-		"text": map[string]any{"body": body}}
+	return map[string]any{
+		"id":        fmt.Sprintf("wamid.in.%d", msgSeq),
+		"from":      from,
+		"timestamp": strconv.FormatInt(time.Now().Unix(), 10),
+		"type":      "text",
+		"text":      map[string]any{"body": body},
+	}
 }
 
 func quoteMsg(from, body, quoted string) map[string]any {
@@ -270,9 +296,17 @@ func quoteMsg(from, body, quoted string) map[string]any {
 
 func mediaMsg(from, typ, mediaID, mime, caption string) map[string]any {
 	msgSeq++
-	return map[string]any{"id": fmt.Sprintf("wamid.in.%d", msgSeq), "from": from,
-		"timestamp": time.Now().Unix(), "type": typ,
-		typ: map[string]any{"id": mediaID, "mime_type": mime, "caption": caption}}
+	return map[string]any{
+		"id":        fmt.Sprintf("wamid.in.%d", msgSeq),
+		"from":      from,
+		"timestamp": time.Now().Unix(),
+		"type":      typ,
+		typ: map[string]any{
+			"id":        mediaID,
+			"mime_type": mime,
+			"caption":   caption,
+		},
+	}
 }
 
 func eventually(t *testing.T, what string, cond func() bool) {

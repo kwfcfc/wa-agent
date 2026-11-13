@@ -5,12 +5,16 @@
 // small local HTTP endpoint for proactive messages.
 //
 //	{
-//	  "llm": {"base_url": "https://api.openai.com/v1", "api_key_env": "LLM_API_KEY"},
+//	  "llm": {
+//	    "base_url": "https://api.openai.com/v1",
+//	    "api_key_env": "LLM_API_KEY"
+//	  },
 //	  "chats": [
-//	    {"name": "work",  "key_env": "WA_KEY_WORK",  "model": "gpt-4o",      "vision": true,
-//	     "system": "You are my work assistant."},
-//	    {"name": "coder", "key_env": "WA_KEY_CODER", "model": "deepseek-chat",
-//	     "base_url": "https://api.deepseek.com/v1", "api_key_env": "DEEPSEEK_KEY"}
+//	    {"name": "work", "key_env": "WA_KEY_WORK", "model": "gpt-4o",
+//	     "vision": true, "system": "You are my work assistant."},
+//	    {"name": "coder", "key_env": "WA_KEY_CODER",
+//	     "model": "deepseek-chat", "base_url": "https://api.deepseek.com/v1",
+//	     "api_key_env": "DEEPSEEK_KEY"}
 //	  ]
 //	}
 //
@@ -55,7 +59,11 @@ type config struct {
 func main() {
 	path := flag.String("config", "chats.json", "config file")
 	state := flag.String("state", "waagent-state.json", "state file")
-	listen := flag.String("listen", "127.0.0.1:8088", "notify endpoint (empty to disable)")
+	listen := flag.String(
+		"listen",
+		"127.0.0.1:8088",
+		"notify endpoint (empty to disable)",
+	)
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
@@ -85,27 +93,41 @@ func main() {
 
 	store, err := waagent.NewFileStore(*state)
 	must(log, err)
-	bridge, err := waagent.New(waagent.Options{Store: store, Logger: log, DeleteInboundMedia: true}, chats...)
+	bridge, err := waagent.New(
+		waagent.Options{Store: store, Logger: log, DeleteInboundMedia: true},
+		chats...)
 	must(log, err)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
 	defer stop()
 
 	if *listen != "" {
 		mux := http.NewServeMux()
-		mux.HandleFunc("POST /notify", func(w http.ResponseWriter, r *http.Request) {
-			body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
-			err := bridge.Send(r.Context(), r.URL.Query().Get("chat"), waagent.TextReply(string(body)))
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			w.WriteHeader(http.StatusNoContent)
-		})
+		mux.HandleFunc(
+			"POST /notify",
+			func(w http.ResponseWriter, r *http.Request) {
+				body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+				err := bridge.Send(
+					r.Context(),
+					r.URL.Query().Get("chat"),
+					waagent.TextReply(string(body)),
+				)
+				if err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				w.WriteHeader(http.StatusNoContent)
+			},
+		)
 		srv := &http.Server{Addr: *listen, Handler: mux}
 		go func() { <-ctx.Done(); _ = srv.Close() }()
 		go func() {
-			if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			if err := srv.ListenAndServe(); err != nil &&
+				err != http.ErrServerClosed {
 				log.Error("notify endpoint", "err", err)
 			}
 		}()

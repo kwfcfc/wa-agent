@@ -13,7 +13,8 @@ import (
 // taken before network latency and a fresh process starts with an empty window.
 var DefaultRateLimits = RateLimits{Messages: 12, Statuses: 12, Updates: 14}
 
-// RateLimits sets per-minute budgets. Zero disables the local limiter for that method.
+// RateLimits sets per-minute budgets. Zero disables the local limiter
+// for that method.
 type RateLimits struct {
 	Messages int
 	Statuses int

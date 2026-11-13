@@ -11,24 +11,19 @@ import (
 
 // Conversation lifecycle.
 //
-// A turn ends when the reply is delivered and the WhatsApp messages are
-// acknowledged. A conversation (session context) ends in one of four ways,
-// all handled by endSession:
+// A conversation (session context) ends in one of four ways, all handled
+// by endSession:
 //
 //	/clear                 the user starts over in the same session slot
 //	/delete                the session is removed
 //	Reply.EndSession       the model decides the conversation is finished
 //	Options.IdleTimeout    the next message after a long pause starts fresh
 //
-// Ending a conversation tells the LLM (SessionEnder or SessionResetter) and
-// then always rotates the session id, keeping the number and name. The new
-// id is unknown upstream, so the next turn starts from an empty context even
-// if the upstream reset failed, and quoted replies to pre-reset messages no
-// longer route into the new context.
+// Ending tells the LLM (SessionEnder or SessionResetter), then always
+// rotates the session id, keeping number and name: the next turn starts
+// empty even if the upstream reset failed.
 //
-// A generation in progress can be cut short with /stop (or by /clear),
-// which cancels the turn's context: no reply, no error message, nothing
-// stored by adapters that only save history on success.
+// /stop (or /clear) cancels a reply in progress without any message.
 
 // EndReason says why a session's context ended.
 type EndReason string
@@ -45,13 +40,21 @@ const (
 // or to delete a server-side conversation). It takes precedence over
 // SessionResetter. Errors are logged; the bridge starts a fresh context anyway.
 type SessionEnder interface {
-	EndSession(ctx context.Context, chatID, sessionID string, reason EndReason) error
+	EndSession(
+		ctx context.Context,
+		chatID, sessionID string,
+		reason EndReason,
+	) error
 }
 
 var errStoppedByUser = errors.New("waagent: stopped by user")
 
 // notifyEnd tells the LLM a context ended.
-func (c *chat) notifyEnd(ctx context.Context, sessionID string, reason EndReason) {
+func (c *chat) notifyEnd(
+	ctx context.Context,
+	sessionID string,
+	reason EndReason,
+) {
 	var err error
 	switch l := c.llm.(type) {
 	case SessionEnder:
@@ -60,13 +63,18 @@ func (c *chat) notifyEnd(ctx context.Context, sessionID string, reason EndReason
 		err = l.ResetSession(ctx, c.id, sessionID)
 	}
 	if err != nil {
-		c.log.Warn("upstream session reset failed; continuing with a fresh session id",
+		c.log.Warn("upstream session reset failed; "+
+			"continuing with a fresh session id",
 			"session", sessionID, "reason", reason, "err", err)
 	}
 }
 
 // endSession ends s's context and returns the same slot under a new id.
-func (c *chat) endSession(ctx context.Context, s Session, reason EndReason) (Session, error) {
+func (c *chat) endSession(
+	ctx context.Context,
+	s Session,
+	reason EndReason,
+) (Session, error) {
 	c.notifyEnd(ctx, s.ID, reason)
 	store := c.b.store
 	_, active, err := store.Sessions(ctx, c.id)
@@ -125,7 +133,8 @@ func (c *chat) preempt(ctx context.Context, m InboundMessage) {
 	if !ok || (cmd != "stop" && cmd != "clear") {
 		return
 	}
-	if creator, err := c.b.store.Creator(ctx, c.id); err != nil || creator == "" || creator != m.From {
+	creator, err := c.b.store.Creator(ctx, c.id)
+	if err != nil || creator == "" || creator != m.From {
 		return // only the verified creator may interrupt
 	}
 	if c.interrupt() {

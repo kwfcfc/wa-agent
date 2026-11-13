@@ -65,7 +65,11 @@ type wire struct {
 	Error  *rpcError       `json:"error,omitempty"`
 }
 
-func startConn(cfg Config, log *slog.Logger, handle func(string, json.RawMessage) (any, *rpcError)) (*conn, error) {
+func startConn(
+	cfg Config,
+	log *slog.Logger,
+	handle func(string, json.RawMessage) (any, *rpcError),
+) (*conn, error) {
 	cmd := exec.Command(cfg.Command[0], cfg.Command[1:]...)
 	cmd.Dir = cfg.Dir
 	cmd.Env = agentEnv(os.Environ(), cfg)
@@ -120,7 +124,8 @@ func (c *conn) read(r io.Reader) {
 func (c *conn) dispatch(line []byte) {
 	var m wire
 	if err := json.Unmarshal(line, &m); err != nil {
-		c.log.Warn("acp: ignoring a line that is not JSON-RPC", "line", truncate(string(line), 200))
+		c.log.Warn("acp: ignoring a line that is not JSON-RPC",
+			"line", truncate(string(line), 200))
 		return
 	}
 	switch {
@@ -172,12 +177,14 @@ func (c *conn) serve(m wire) {
 		out["result"] = res
 	}
 	if err := c.write(out); err != nil {
-		c.log.Warn("acp: answering agent request failed", "method", m.Method, "err", err)
+		c.log.Warn("acp: answering agent request failed",
+			"method", m.Method, "err", err)
 	}
 }
 
 func (c *conn) write(v any) error {
-	b, err := json.Marshal(v) // escapes newlines and U+2028/2029, so one frame per line
+	// Marshal escapes newlines and U+2028/2029: one frame per line.
+	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
@@ -189,7 +196,10 @@ func (c *conn) write(v any) error {
 }
 
 // send writes a request and returns the channel its response arrives on.
-func (c *conn) send(method string, params any) (int64, <-chan rpcResponse, error) {
+func (c *conn) send(
+	method string,
+	params any,
+) (int64, <-chan rpcResponse, error) {
 	ch := make(chan rpcResponse, 1)
 	c.mu.Lock()
 	if c.exitErr != nil {
@@ -201,7 +211,9 @@ func (c *conn) send(method string, params any) (int64, <-chan rpcResponse, error
 	id := c.nextID
 	c.pending[id] = ch
 	c.mu.Unlock()
-	err := c.write(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+	err := c.write(map[string]any{
+		"jsonrpc": "2.0", "id": id, "method": method, "params": params,
+	})
 	if err != nil {
 		c.forget(id)
 		return 0, nil, fmt.Errorf("acp: %s: %w", method, err)
@@ -241,7 +253,9 @@ func decode(r rpcResponse, out any) error {
 }
 
 func (c *conn) notify(method string, params any) error {
-	return c.write(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
+	return c.write(map[string]any{
+		"jsonrpc": "2.0", "method": method, "params": params,
+	})
 }
 
 func (c *conn) subscribe(sessionID string, fn func(json.RawMessage)) {
