@@ -13,7 +13,9 @@
 
 # Keep in step with .crow/lib.libsonnet goImage and the nix dev shell.
 ARG GO_VERSION=1.26.10
-ARG NODE_IMAGE=node:24-trixie-slim
+# Exact tag, like GO_VERSION: .crow's buildx cache is keyed on this file, so a
+# bump here is also what refreshes that cache.
+ARG NODE_IMAGE=node:24.22.3-trixie-slim
 
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS bridge
 ARG TARGETOS TARGETARCH VERSION=dev
