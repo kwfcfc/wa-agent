@@ -27,19 +27,7 @@ local goVersion = '1.26.10';
   // BuildKit maps zstd levels 10-22 to the same, best, encoder.
   zstdLevel: 10,
 
-  // BuildKit's layer cache, kept in the workspace and carried between runs
-  // by the Crow cache. Keys are immutable and only a new key is saved, so
-  // the key names what should refresh it: the Dockerfile (with its exact
-  // base images) and the dsh lock. No restore_keys: a new key means the npm
-  // layer is rebuilt anyway, and an empty start keeps old blobs out of the
-  // saved cache.
-  buildxCacheDir: '.cache/buildx',
-  buildxCache: {
-    key: 'buildx-{{ arch }}-v1-{{ checksum "Dockerfile"'
-         + ' "dsh/package.json" "dsh/package-lock.json" }}',
-    paths: ['.cache/buildx'],
-  },
-
+  // Saved by pushes to main, restored by tags and pull requests too.
   // go.mod rarely changes, so the Go version is part of the key.
   goCache: {
     key: 'go-{{ arch }}-' + goVersion + '-v1-{{ checksum "go.mod" }}',

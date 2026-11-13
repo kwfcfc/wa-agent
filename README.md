@@ -192,21 +192,20 @@ stdio 的 agent 当作 LLM 用：dsh（`dsh --profile acp`）、claude-agent-acp
 - CI 是 Crow。代码仍在 GitHub，Crow
   通过它的 GitHub forge 接收 webhook 并构建：
   - 每次 push/PR 跑 gofmt、vet、`go test -race`；PR 额外试构建双架构镜像，
-    不推送。
-  - push 到 main 发布 `ghcr.io/<所有者>/<仓库名>:latest`，路径取自 Crow 的
-    `CI_REPO` 并转小写；`org.opencontainers.image.source` label 把包关联到
-    仓库。
-  - 推送 `v*` 标签时发布 semver 镜像标签，附 SBOM 和 cosign 签名（由标签
-    而非 GitHub release 触发：Crow 的 GitHub webhook 不订阅 release 事件），用
-    `cosign verify --key cosign.pub <image>` 验证。
+    不推送。push 到 main 不构建镜像。
+  - 推送 `v*` 标签时发布 `ghcr.io/<所有者>/<仓库名>` 的 semver 镜像标签，附
+    SBOM 和 cosign 签名，用 `cosign verify --key cosign.pub <image>` 验证。
+    正式版（不含 `-` 预发布或 `+` 元数据）同时更新 `latest`，所以 `latest`
+    跟随最新的正式版，而不是 main。由标签而非 GitHub release 触发：Crow 的
+    GitHub webhook 不订阅 release 事件。
+  - 镜像路径取自 Crow 的 `CI_REPO` 并转小写；`org.opencontainers.image.source`
+    label 把包关联到仓库。
   - 镜像层用 zstd 最高档压缩：BuildKit 的 zstd 只分四档，
     `compression_level` 10 及以上相同；dsh 那一层 322 MB → 50 MB，gzip 是
     73 MB。
-  - BuildKit 层缓存以 `type=local` 写在工作区 `.cache/buildx`，由 Crow 的
-    `cache:` 在两次运行之间保存和恢复，键为 `Dockerfile` 和 dsh 的
-    package/lock 文件。Crow 的键不可变，只有出现新键的那次运行会保存；不设
-    `restore_keys`，新键从空目录开始，旧 blob 不会带进新缓存。Go 的构建
-    缓存放在 cache mount 里，不进镜像层，命中时被丢弃的那份缓存导出也就小。
+  - 镜像构建不用 Crow 的缓存：Crow 的缓存按保存它的 ref 隔离，只有标签
+    构建镜像，新标签读不到上一个标签存的缓存。Go 测试的缓存由 main 的 push
+    保存，标签和 PR 也能恢复。
   - 本地检查：
     ```
     jsonnet .crow/test-and-build.jsonnet

@@ -7,7 +7,7 @@
 # Every RUN executes on the build platform (npm and Go target the platform
 # being built), so multi-arch builds need no emulation.
 
-# Exact versions; they also key the CI layer cache (.crow/lib.libsonnet).
+# Exact versions; GO_VERSION matches the CI Go image (.crow/lib.libsonnet).
 ARG GO_VERSION=1.26.10
 ARG NODE_IMAGE=node:24.22.3-trixie-slim
 
@@ -20,8 +20,8 @@ COPY go.mod ./
 RUN go mod download
 COPY . .
 # VERSION changes every commit and is visible to every later RUN, so it is
-# declared last. The Go build cache stays in a cache mount, out of the layer
-# that CI exports to its layer cache.
+# declared last. The cache mount keeps the Go build cache between local
+# builds, out of the layers.
 ARG VERSION=dev
 RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \

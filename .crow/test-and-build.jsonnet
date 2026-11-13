@@ -10,7 +10,7 @@ local lib = import 'lib.libsonnet';
     { event: ['push', 'pull_request', 'tag', 'manual'] },
   ],
 
-  cache: [lib.goCache, lib.buildxCache],
+  cache: [lib.goCache],
 
   steps: [
     {
