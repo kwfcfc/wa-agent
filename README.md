@@ -1,5 +1,7 @@
 # waagent
 
+**中文** | [English](README.en.md)
+
 把任意 LLM agent 接进 WhatsApp 的 Go 包，基于 Meta 的 **WhatsApp Agent
 Platform**（`https://api.whatsapp.com/agent/v1`）。只依赖标准库，Go 1.22+。
 
@@ -369,5 +371,4 @@ cosign.pub    镜像签名公钥
 
 ## 许可证
 
-MIT，见 `LICENSE`；镜像里的副本在 `/usr/share/doc/waagent/`。dsh 等第三方组件
-保留各自的许可证（dsh 为 MIT）。
+[MIT + NO CLAUDE License (`MITNC-1.0`)](https://github.com/the-shop/mitnc)，SPDX 标识为 `LicenseRef-MITNC-1.0`，见 [`LICENSE`](LICENSE)；镜像里的副本在 `/usr/share/doc/waagent/`。这是一个 **source-available**（源代码可用）协议，并非完全符合 OSI 开源定义的协议。dsh 等第三方组件保留各自的许可证（dsh 为 MIT）。
