@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 
 // Package waagent connects an LLM agent to WhatsApp through Meta's
 // WhatsApp Agent Platform (https://api.whatsapp.com/agent/v1), the API

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Image steps, run after the Go suite:
 //   pull_request  build both arches, push nothing
 //   v* tag        publish the semver tags with an SBOM and a cosign signature;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 
 // Command multichat runs several WhatsApp agent chats (one per API key)
 // from a JSON config, each with its own model and persona, and exposes a

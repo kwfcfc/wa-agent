@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # waagent with dsh (DeepSeek Harness) as its ACP agent.
 #   docker build -t wa-agent .
 #   docker buildx build --platform linux/amd64,linux/arm64 \
@@ -59,7 +59,7 @@ ARG VERSION=dev
 LABEL org.opencontainers.image.title="wa-agent" \
   org.opencontainers.image.description="WhatsApp bridge with a dsh manager" \
   org.opencontainers.image.version="${VERSION}" \
-  org.opencontainers.image.licenses="MIT"
+  org.opencontainers.image.licenses="LicenseRef-MITNC-1.0"
 COPY LICENSE /usr/share/doc/waagent/
 COPY --from=dsh /opt/dsh /opt/dsh
 COPY --chmod=0755 dsh/dsh.sh /usr/local/bin/dsh

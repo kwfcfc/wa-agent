@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # waagent with the dsh manager. .env needs WA_API_KEY and DEEPSEEK_API_KEY.
 # One replica per WhatsApp agent key: a second poller displaces the first.
 services:

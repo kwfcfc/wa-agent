@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // gofmt, vet and the race-enabled tests, then the image steps.
 local image = import 'image.libsonnet';
 local lib = import 'lib.libsonnet';
