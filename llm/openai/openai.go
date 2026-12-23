@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 
 // Package openai is a waagent.LLM backed by any OpenAI-compatible
 // /chat/completions endpoint (OpenAI, DeepSeek, Qwen, Moonshot, Ollama,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 
 // Package acp is a waagent.LLM backed by an Agent Client Protocol agent
 // subprocess (dsh --profile acp, claude-agent-acp, pi-acp, ...). The agent

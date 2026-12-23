@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 IMAGE     ?= wa-agent
 VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null \
                || echo dev)

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 
 // Command waagent is the deployable bridge: one or more WhatsApp agent
 // chats, each driven by an ACP agent or an OpenAI-compatible model.
